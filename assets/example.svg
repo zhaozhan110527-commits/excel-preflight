@@ -1,12 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="960" height="300" viewBox="0 0 960 300" font-family="system-ui,-apple-system,'PingFang SC','Microsoft YaHei',sans-serif">
 <rect width="960" height="300" rx="16" fill="#ffffff"/>
 <rect width="960" height="52" rx="16" fill="#14532d"/>
-<text x="28" y="34" font-size="19" font-weight="700" fill="#fff">体检结果示例：数据行 5 · 错误 7</text>
+<text x="28" y="34" font-size="19" font-weight="700" fill="#fff">Example: 5 data rows · 7 errors</text>
 <g font-size="15" fill="#1a1d21">
-<text x="28" y="92">第3行  E 手机号   1380013800   <tspan fill="#b91c1c" font-weight="700">不是有效手机号</tspan></text>
-<text x="28" y="126">第4行  A 学号     2026001      <tspan fill="#b91c1c" font-weight="700">重复值，首次出现在第 2 行</tspan></text>
-<text x="28" y="160">第4行  C 成绩     105          <tspan fill="#b91c1c" font-weight="700">大于最大值 100</tspan></text>
-<text x="28" y="194">第4行  D 性别     未知         <tspan fill="#b91c1c" font-weight="700">不在枚举值内（允许：男/女）</tspan></text>
-<text x="28" y="228">第5行  A 学号     （空）       <tspan fill="#b91c1c" font-weight="700">必填为空</tspan></text>
-<text x="28" y="262">第5行  C 成绩     abc          <tspan fill="#b91c1c" font-weight="700">不是数字</tspan></text>
+<text x="28" y="92">Row 3  E Mobile   1380013800   <tspan fill="#b91c1c" font-weight="700">Not a valid mobile number</tspan></text>
+<text x="28" y="126">Row 4  A Student ID     2026001      <tspan fill="#b91c1c" font-weight="700">Duplicate, first seen on row 2</tspan></text>
+<text x="28" y="160">Row 4  C Score     105          <tspan fill="#b91c1c" font-weight="700">Above maximum 100</tspan></text>
+<text x="28" y="194">Row 4  D Gender   Unknown         <tspan fill="#b91c1c" font-weight="700">Not in allowed values (Male/Female)</tspan></text>
+<text x="28" y="228">Row 5  A Student ID  (empty)       <tspan fill="#b91c1c" font-weight="700">Required value is empty</tspan></text>
+<text x="28" y="262">Row 5  C Score     abc          <tspan fill="#b91c1c" font-weight="700">Not a number</tspan></text>
 </g></svg>
