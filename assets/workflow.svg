@@ -3,17 +3,17 @@
 <g text-anchor="middle">
 <rect x="30" y="60" width="180" height="100" rx="12" fill="#fff" stroke="#15803d" stroke-width="2"/>
 <text x="120" y="100" font-size="20" font-weight="700" fill="#14532d">📄 Excel / CSV</text>
-<text x="120" y="130" font-size="14" fill="#64748b">要导入的数据文件</text>
+<text x="120" y="130" font-size="14" fill="#64748b">File to import</text>
 <text x="245" y="118" font-size="28" fill="#15803d">→</text>
 <rect x="280" y="60" width="180" height="100" rx="12" fill="#14532d"/>
-<text x="370" y="100" font-size="20" font-weight="700" fill="#fff">🩺 导入前体检</text>
-<text x="370" y="130" font-size="14" fill="#bbf7d0">本地运行 · 不上传</text>
+<text x="370" y="100" font-size="20" font-weight="700" fill="#fff">🩺 Preflight check</text>
+<text x="370" y="130" font-size="14" fill="#bbf7d0">Local · never uploaded</text>
 <text x="495" y="118" font-size="28" fill="#15803d">→</text>
 <rect x="530" y="60" width="180" height="100" rx="12" fill="#fff" stroke="#b91c1c" stroke-width="2"/>
-<text x="620" y="100" font-size="20" font-weight="700" fill="#991b1b">📍 错误定位</text>
-<text x="620" y="130" font-size="14" fill="#64748b">具体到行列和原因</text>
+<text x="620" y="100" font-size="20" font-weight="700" fill="#991b1b">📍 Error locations</text>
+<text x="620" y="130" font-size="14" fill="#64748b">Exact row, column, reason</text>
 <text x="745" y="118" font-size="28" fill="#15803d">→</text>
 <rect x="780" y="60" width="150" height="100" rx="12" fill="#fff" stroke="#15803d" stroke-width="2"/>
-<text x="855" y="100" font-size="20" font-weight="700" fill="#14532d">✅ 一次导入</text>
-<text x="855" y="130" font-size="14" fill="#64748b">改好再上传</text>
+<text x="855" y="100" font-size="20" font-weight="700" fill="#14532d">✅ Import once</text>
+<text x="855" y="130" font-size="14" fill="#64748b">Fix, then upload</text>
 </g></svg>
