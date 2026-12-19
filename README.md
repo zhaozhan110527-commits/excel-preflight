@@ -29,7 +29,9 @@ Excel Preflight 在上传前按规则检查你的文件，直接告诉你：
 
 ### 1. 网页版（不用安装）
 
-打开 `web.html`，拖入 Excel/CSV 文件，按列设置规则，点「开始体检」。
+**在线直接用：https://zhaozhan110527-commits.github.io/excel-preflight/**
+
+也可以下载后打开 `web.html`，拖入 Excel/CSV 文件，按列设置规则，点「开始体检」。
 错误单元格标红，可导出错误报告和带错误标记的数据。
 **纯本地运行，文件不上传任何服务器**，敏感数据也能放心查。
 
@@ -69,6 +71,7 @@ python3 scripts/excel_preflight.py 数据.xlsx --header-row 3 --sheet 成绩表
 ```
 
 支持类型：`text` / `number` / `date` / `phone` / `email` / `idcard`。
+行业模板（教务成绩/电商订单/CRM客户）见 [`templates/`](templates/)，网页版可一键套用。
 完整示例见 [`examples/`](examples/)，其中 `demo.csv` 故意埋了 7 处错误，
 可以直接拿来试。
 
