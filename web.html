@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Excel 导入前体检</title>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+<style>
+body{font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;margin:0;background:#f6f7f9;color:#1a1d21}
+header{background:#14532d;color:#fff;padding:20px 24px}header h1{margin:0;font-size:22px}header p{margin:6px 0 0;opacity:.85;font-size:13px}
+main{max-width:1100px;margin:20px auto;padding:0 16px 40px}
+.card{background:#fff;border:1px solid #e3e6ea;border-radius:12px;padding:18px;margin-bottom:16px}
+.drop{border:2px dashed #9db8a6;border-radius:12px;padding:28px;text-align:center;cursor:pointer;background:#f2f8f3}
+.drop:hover{background:#e8f3ea}button{background:#15803d;color:#fff;border:0;border-radius:8px;padding:9px 16px;cursor:pointer;font-size:14px}
+button.secondary{background:#fff;color:#14532d;border:1px solid #15803d}button:disabled{opacity:.5;cursor:not-allowed}
+table{border-collapse:collapse;width:100%;font-size:13px}th,td{border:1px solid #e3e6ea;padding:6px 8px;text-align:left;vertical-align:top}
+th{background:#f0f4f1}td.err{background:#fdecec;color:#991b1b;font-weight:600}.scroll{overflow:auto;max-height:420px}
+input[type=text],select{padding:5px;border:1px solid #cbd5d1;border-radius:6px;font-size:13px}
+.stat{display:inline-block;margin-right:18px;font-size:15px}.stat b{font-size:20px}.bad{color:#b91c1c}.ok{color:#15803d}
+.muted{color:#64748b;font-size:13px}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+</style></head><body>
+<header><h1>Excel 导入前体检</h1><p>上传前先查：必填 / 类型 / 唯一性 / 枚举，定位到行列。纯本地运行，文件不上传服务器。</p></header>
+<main>
+<div class="card">
+<div class="drop" id="drop">点击或拖拽 Excel / CSV 文件到这里<input type="file" id="file" accept=".xlsx,.xls,.csv" hidden></div>
+<p class="muted" id="fileInfo">支持 .xlsx / .xls / .csv，第一行作为表头。</p>
+<div class="row"><button class="secondary" id="demo">用示例数据试一下</button>
+<label>工作表 <select id="sheet" disabled></select></label>
+<label>表头在第 <input type="text" id="headerRow" value="1" style="width:44px"> 行</label>
+<button class="secondary" id="applyHeader">应用表头行</button></div>
+<p class="muted">如果文件前面有标题行/说明行，把表头行改成真正表头所在行。</p>
+</div>
+
+<div class="card" id="rulesCard" hidden>
+<h3>检查规则（按列设置）</h3>
+<div class="scroll"><table id="rules"><thead><tr><th>列</th><th>必填</th><th>唯一</th><th>类型</th><th>最小值</th><th>最大值</th><th>枚举值（逗号分隔，留空不限）</th><th>示例值</th></tr></thead><tbody></tbody></table></div>
+<p class="row" style="margin-top:14px"><button id="check">开始体检</button>
+<button class="secondary" id="exportCsv" disabled>导出错误报告 CSV</button>
+<button class="secondary" id="exportJson" disabled>导出报告 JSON</button>
+<button class="secondary" id="exportMarked" disabled>导出带错误标记的数据 CSV</button></p>
+<p class="row"><button class="secondary" id="saveTpl">保存规则模板（本机）</button>
+<button class="secondary" id="loadTpl">读取已存模板</button>
+<button class="secondary" id="exportTpl">导出模板 JSON</button>
+<label class="muted">导入模板 <input type="file" id="importTpl" accept=".json"></label></p>
+</div>
+
+<div class="card" id="resultCard" hidden>
+<h3>体检结果</h3><p id="stats"></p>
+<div class="scroll"><table id="errors"><thead><tr><th>行</th><th>列</th><th>值</th><th>问题</th></tr></thead><tbody></tbody></table></div>
+<h4>数据预览（错误单元格标红，最多显示 100 行）</h4>
+<div class="scroll"><table id="preview"></table></div>
+</div>
+</main>
+<script>
+let workbook=null, rows=[], rawRows=[], headers=[], lastErrors=[], fileName="";
+const $=id=>document.getElementById(id);
+const drop=$("drop"), fileInput=$("file");
+drop.onclick=()=>fileInput.click();
+drop.ondragover=e=>{e.preventDefault();drop.style.background="#dfeedd"};
+drop.ondragleave=()=>drop.style.background="";
+drop.ondrop=e=>{e.preventDefault();drop.style.background="";if(e.dataTransfer.files[0])loadFile(e.dataTransfer.files[0])};
+fileInput.onchange=()=>{if(fileInput.files[0])loadFile(fileInput.files[0])};
+
+async function loadFile(f){
+  fileName=f.name;
+  try{
+    if(/\.csv$/i.test(f.name)){ rawRows=parseCSV(await f.text());rows=rawRows; workbook=null; $("sheet").innerHTML="<option>CSV</option>"; $("sheet").disabled=true; setup(); }
+    else{
+      if(typeof XLSX==="undefined"){alert("Excel 解析库未加载（需联网加载 CDN），可先用 CSV 或示例数据。");return}
+      workbook=XLSX.read(await f.arrayBuffer(),{type:"array",cellDates:true});
+      $("sheet").innerHTML=workbook.SheetNames.map(n=>`<option>${esc(n)}</option>`).join("");
+      $("sheet").disabled=false; loadSheet();
+    }
+    $("fileInfo").textContent=`已加载：${f.name}`;
+  }catch(err){alert("文件解析失败："+err.message)}
+}
+$("sheet").onchange=loadSheet;
+$("applyHeader").onclick=()=>{if(rawRows.length)setup()};
+function loadSheet(){
+  const ws=workbook.Sheets[$("sheet").value];
+  rawRows=XLSX.utils.sheet_to_json(ws,{header:1,defval:"",raw:false});rows=rawRows;
+  setup();
+}
+function parseCSV(text){
+  const out=[];let row=[],cur="",q=false;
+  for(let i=0;i<text.length;i++){const c=text[i];
+    if(q){if(c=='"'&&text[i+1]=='"'){cur+='"';i++}else if(c=='"')q=false;else cur+=c}
+    else if(c=='"')q=true;else if(c==","){row.push(cur);cur=""}
+    else if(c=="\n"){row.push(cur);out.push(row);row=[];cur=""}
+    else if(c!="\r")cur+=c}
+  if(cur||row.length){row.push(cur);out.push(row)}
+  return out;
+}
+$("demo").onclick=()=>{
+  fileName="示例数据";workbook=null;$("sheet").innerHTML="<option>示例</option>";$("sheet").disabled=true;
+  rawRows=[["学号","姓名","成绩","性别","手机号","邮箱"],
+  ["2026001","张三","88","男","13800138000","a@x.com"],
+  ["2026002","李四","","女","1380013800","b@x.com"],
+  ["2026001","王五","105","未知","13900139000","not-email"],
+  ["","赵六","abc","男","","d@x.com"],
+  ["2026005","钱七","76","女","13700137000","e@x.com"]];rows=rawRows;
+  $("fileInfo").textContent="已加载示例数据（故意埋了几处错误）";setup();
+};
+function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function colName(i){let s="";i++;while(i>0){let m=(i-1)%26;s=String.fromCharCode(65+m)+s;i=(i-m-1)/26}return s}
+function guessType(name,samples){
+  if(/手机|电话|phone|tel/i.test(name))return"phone";
+  if(/邮箱|email|mail/i.test(name))return"email";
+  if(/身份证|idcard/i.test(name))return"idcard";
+  if(/日期|date|时间/i.test(name))return"date";
+  const vals=samples.filter(v=>v!=="");
+  if(vals.length&&vals.every(v=>!isNaN(Number(v))))return"number";
+  return"text";
+}
+let headerWarnings=[];
+function setup(){
+  const hr=Math.max(1,parseInt($("headerRow").value)||1);
+  rows=rawRows.slice(hr-1);while(rows.length&&!rows[rows.length-1].some(c=>String(c).trim()!==""))rows.pop();
+  if(!rows.length){alert("文件里没有数据");return}
+  headers=rows[0].map((h,i)=>String(h).trim()||("列"+(i+1)));
+  headerWarnings=[];
+  const seenH=new Map();
+  rows[0].forEach((h,i)=>{const t=String(h).trim();
+    if(!t)headerWarnings.push({row:hr,col:colName(i),value:"",issue:"表头为空，导入系统可能无法识别这一列"});
+    else if(seenH.has(t))headerWarnings.push({row:hr,col:colName(i)+" "+t,value:t,issue:"表头重复，首次出现在 "+seenH.get(t)+" 列"});
+    else seenH.set(t,colName(i));});
+  const body=$("rules").querySelector("tbody");body.innerHTML="";
+  headers.forEach((h,i)=>{
+    const samples=rows.slice(1,6).map(r=>String(r[i]??""));
+    const tr=document.createElement("tr");
+    tr.innerHTML=`<td><b>${colName(i)}</b> ${esc(h)}</td>
+    <td><input type="checkbox" class="req" ${/学号|姓名|编号|id/i.test(h)?"checked":""}></td>
+    <td><input type="checkbox" class="uniq" ${/学号|编号|^id$/i.test(h)?"checked":""}></td>
+    <td><select class="type">${["text","number","date","phone","email","idcard"].map(t=>`<option value="${t}" ${guessType(h,samples)===t?"selected":""}>${{text:"文本",number:"数字",date:"日期",phone:"手机号",email:"邮箱",idcard:"身份证"}[t]}</option>`).join("")}</select></td>
+    <td><input type="text" class="min" style="width:56px" value="${/成绩|分数/.test(h)?"0":/年龄/.test(h)?"0":""}"></td>
+    <td><input type="text" class="max" style="width:56px" value="${/成绩|分数/.test(h)?"100":/年龄/.test(h)?"150":""}"></td>
+    <td><input type="text" class="enum" placeholder="如：男,女" value="${/性别/.test(h)?"男,女":""}"></td>
+    <td class="muted">${esc(samples.find(s=>s!=="")||"")}</td>`;
+    body.appendChild(tr);
+  });
+  $("rulesCard").hidden=false;$("resultCard").hidden=true;
+  $("exportCsv").disabled=$("exportJson").disabled=$("exportMarked").disabled=true;
+}
+function typeOk(type,v){
+  switch(type){
+    case"number":return !isNaN(Number(v));
+    case"date":return !isNaN(Date.parse(v));
+    case"phone":return /^1[3-9]\d{9}$/.test(v);
+    case"email":return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
+    case"idcard":{if(!/^\d{17}[\dXx]$/.test(v))return false;
+      const w=[7,9,10,5,8,4,2,1,6,3,7,9,10,5,8,4,2],codes="10X98765432";
+      let sum=0;for(let i=0;i<17;i++)sum+=Number(v[i])*w[i];
+      return codes[sum%11]===v[17].toUpperCase();}
+    default:return true;
+  }
+}
+const typeLabel={number:"不是数字",date:"不是有效日期",phone:"不是有效手机号",email:"不是有效邮箱",idcard:"不是有效身份证号"};
+$("check").onclick=()=>{
+  const ruleRows=[...$("rules").querySelectorAll("tbody tr")];
+  const rules=ruleRows.map(tr=>({req:tr.querySelector(".req").checked,uniq:tr.querySelector(".uniq").checked,
+    type:tr.querySelector(".type").value,min:tr.querySelector(".min").value.trim(),max:tr.querySelector(".max").value.trim(),enums:tr.querySelector(".enum").value.split(/[,，]/).map(s=>s.trim()).filter(Boolean)}));
+  const hr=Math.max(1,parseInt($("headerRow").value)||1);lastErrors=[...headerWarnings];const seen=headers.map(()=>new Map());
+  for(let r=1;r<rows.length;r++){if(!rows[r].some(c=>String(c).trim()!==""))continue;
+    headers.forEach((h,c)=>{
+      const rawV=String(rows[r][c]??""),v=rawV.trim(),rule=rules[c],loc={row:r+hr,col:colName(c)+" "+h,value:v};
+      if(rawV!==v&&v!=="")lastErrors.push({...loc,issue:"值前后有空格，导入后可能匹配不上"});
+      if(v===""){if(rule.req)lastErrors.push({...loc,issue:"必填为空"});return}
+      if(!typeOk(rule.type,v))lastErrors.push({...loc,issue:typeLabel[rule.type]});
+      if(rule.enums.length&&!rule.enums.includes(v))lastErrors.push({...loc,issue:"不在枚举值内（允许："+rule.enums.join("/")+"）"});
+      if(rule.uniq){if(seen[c].has(v))lastErrors.push({...loc,issue:"重复值，首次出现在第 "+seen[c].get(v)+" 行"});else seen[c].set(v,r+hr)}
+      if(rule.type==="number"&&!isNaN(Number(v))){
+        if(rule.min!==""&&Number(v)<Number(rule.min))lastErrors.push({...loc,issue:"小于最小值 "+rule.min});
+        if(rule.max!==""&&Number(v)>Number(rule.max))lastErrors.push({...loc,issue:"大于最大值 "+rule.max});}
+      if(/^\d{16,}$/.test(v))lastErrors.push({...loc,issue:"16位以上纯数字，Excel 可能已丢精度，建议设为文本"});
+      if(/^\d+\.?\d*[eE][+-]?\d+$/.test(v))lastErrors.push({...loc,issue:"疑似科学计数法，长数字可能已丢精度"});
+    });
+  }
+  const errCells=new Set(lastErrors.map(e=>e.row+":"+e.col.split(" ")[0]));
+  $("stats").innerHTML=`<span class="stat">数据行 <b>${rows.slice(1).filter(r=>r.some(c=>String(c).trim()!=="")).length}</b></span><span class="stat">错误 <b class="${lastErrors.length?"bad":"ok"}">${lastErrors.length}</b></span>`+
+    (lastErrors.length?"":"<span class='ok'>全部通过，可以导入。</span>");
+  $("errors").querySelector("tbody").innerHTML=lastErrors.map(e=>`<tr><td>${e.row}</td><td>${esc(e.col)}</td><td>${esc(e.value)}</td><td class="err">${esc(e.issue)}</td></tr>`).join("")||"<tr><td colspan=4>无错误</td></tr>";
+  $("preview").innerHTML="<tr>"+headers.map(h=>`<th>${esc(h)}</th>`).join("")+"</tr>"+
+    rows.slice(1,101).map((r,ri)=>"<tr>"+headers.map((h,c)=>`<td class="${errCells.has((ri+1+hr)+":"+colName(c))?"err":""}">${esc(r[c]??"")}</td>`).join("")+"</tr>").join("");
+  $("resultCard").hidden=false;
+  $("exportCsv").disabled=$("exportJson").disabled=$("exportMarked").disabled=false;
+};
+function download(name,content,type){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([content],{type}));a.download=name;a.click();URL.revokeObjectURL(a.href)}
+$("exportCsv").onclick=()=>{
+  const csv="\ufeff行,列,值,问题\n"+lastErrors.map(e=>[e.row,e.col,e.value,e.issue].map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(",")).join("\n");
+  download("体检报告.csv",csv,"text/csv;charset=utf-8");
+};
+$("exportJson").onclick=()=>download("体检报告.json",JSON.stringify({file:fileName,totalRows:rows.length-1,errorCount:lastErrors.length,errors:lastErrors},null,2),"application/json");
+
+function collectRules(){return [...$("rules").querySelectorAll("tbody tr")].map((tr,i)=>({header:headers[i],
+  req:tr.querySelector(".req").checked,uniq:tr.querySelector(".uniq").checked,type:tr.querySelector(".type").value,
+  min:tr.querySelector(".min").value,max:tr.querySelector(".max").value,enum:tr.querySelector(".enum").value}))}
+function applyRules(list){const trs=[...$("rules").querySelectorAll("tbody tr")];
+  list.forEach(r=>{const i=headers.indexOf(r.header);if(i<0||!trs[i])return;const tr=trs[i];
+    tr.querySelector(".req").checked=!!r.req;tr.querySelector(".uniq").checked=!!r.uniq;
+    tr.querySelector(".type").value=r.type||"text";tr.querySelector(".min").value=r.min??"";
+    tr.querySelector(".max").value=r.max??"";tr.querySelector(".enum").value=r.enum||"";});
+  alert("模板已应用（按列名匹配，列名对不上的已跳过）");}
+$("saveTpl").onclick=()=>{localStorage.setItem("excel-preflight-template",JSON.stringify(collectRules()));alert("规则模板已保存在本机浏览器")};
+$("loadTpl").onclick=()=>{const t=localStorage.getItem("excel-preflight-template");
+  if(!t){alert("本机还没有保存过模板");return}applyRules(JSON.parse(t))};
+$("exportTpl").onclick=()=>download("体检规则模板.json",JSON.stringify(collectRules(),null,2),"application/json");
+$("importTpl").onchange=async e=>{const f=e.target.files[0];if(!f)return;
+  try{applyRules(JSON.parse(await f.text()))}catch(err){alert("模板导入失败："+err.message)}};
+$("exportMarked").onclick=()=>{
+  const byRow=new Map();lastErrors.forEach(e=>{if(!byRow.has(e.row))byRow.set(e.row,[]);byRow.get(e.row).push(e.col+"："+e.issue)});
+  const hr=Math.max(1,parseInt($("headerRow").value)||1);
+  const q=v=>'"'+String(v??"").replace(/"/g,'""')+'"';
+  const lines=[[...headers,"体检问题"].map(q).join(",")];
+  rows.slice(1).forEach((r,ri)=>{lines.push([...headers.map((h,c)=>r[c]??""),(byRow.get(ri+1+hr)||[]).join("；")].map(q).join(","))});
+  download("数据-带体检标记.csv","\ufeff"+lines.join("\n"),"text/csv;charset=utf-8");};
+</script></body></html>
