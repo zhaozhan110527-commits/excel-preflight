@@ -1,0 +1,7 @@
+[
+  {"header": "Student ID", "required": true, "unique": true, "type": "text"},
+  {"header": "Name", "required": true, "type": "text"},
+  {"header": "Class", "required": true, "type": "text"},
+  {"header": "Score", "type": "number", "min": 0, "max": 100},
+  {"header": "Gender", "enum": ["Male", "Female"]}
+]
