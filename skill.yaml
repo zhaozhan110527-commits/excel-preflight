@@ -1,0 +1,5 @@
+name: "excel_preflight"
+title: "Excel Preflight 导入前体检"
+description: "Validate Excel/CSV files before importing into a business system: required, unique, type, range and enum checks with exact row/column error locations. Local stdlib script, files never uploaded."
+category: "Work and knowledge"
+include_in_prompt: true
