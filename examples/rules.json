@@ -1,8 +1,8 @@
 [
-  {"header": "学号", "required": true, "unique": true, "type": "text"},
-  {"header": "姓名", "required": true, "type": "text"},
-  {"header": "成绩", "type": "number", "min": 0, "max": 100},
-  {"header": "性别", "enum": ["男", "女"]},
-  {"header": "手机号", "type": "phone"},
-  {"header": "邮箱", "type": "email"}
+  {"header": "Student ID", "required": true, "unique": true, "type": "text"},
+  {"header": "Name", "required": true, "type": "text"},
+  {"header": "Score", "type": "number", "min": 0, "max": 100},
+  {"header": "Gender", "enum": ["Male", "Female"]},
+  {"header": "Mobile", "type": "phone"},
+  {"header": "Email", "type": "email"}
 ]
