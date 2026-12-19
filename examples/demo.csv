@@ -1,6 +1,6 @@
-学号,姓名,成绩,性别,手机号,邮箱
-2026001,张三,88,男,13800138000,a@x.com
-2026002,李四,,女,1380013800,b@x.com
-2026001,王五,105,未知,13900139000,not-email
-,赵六,abc,男,,d@x.com
-2026005,钱七,76,女,13700137000,e@x.com
+Student ID,Name,Score,Gender,Mobile,Email
+2026001,Alice,88,Female,13800138000,a@x.com
+2026002,Bob,,Male,1380013800,b@x.com
+2026001,Carol,105,Unknown,13900139000,not-email
+,Dave,abc,Male,,d@x.com
+2026005,Eve,76,Female,13700137000,e@x.com
