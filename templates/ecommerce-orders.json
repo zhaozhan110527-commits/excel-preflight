@@ -1,0 +1,8 @@
+[
+  {"header": "Order ID", "required": true, "unique": true, "type": "text"},
+  {"header": "Product", "required": true, "type": "text"},
+  {"header": "Quantity", "required": true, "type": "number", "min": 1},
+  {"header": "Amount", "required": true, "type": "number", "min": 0},
+  {"header": "Mobile", "type": "phone"},
+  {"header": "Order Date", "type": "date"}
+]
