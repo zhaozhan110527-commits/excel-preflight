@@ -1,0 +1,6 @@
+[
+  {"header": "Customer", "required": true, "type": "text"},
+  {"header": "Mobile", "required": true, "unique": true, "type": "phone"},
+  {"header": "Email", "type": "email"},
+  {"header": "ID Card", "type": "idcard"}
+]
