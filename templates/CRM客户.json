@@ -1,0 +1,6 @@
+[
+  {"header": "客户名称", "required": true, "type": "text"},
+  {"header": "手机号", "required": true, "unique": true, "type": "phone"},
+  {"header": "邮箱", "type": "email"},
+  {"header": "身份证号", "type": "idcard"}
+]
