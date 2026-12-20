@@ -1,5 +1,8 @@
 # Changelog
 
+## v0.2.16
+- Target-template upload respects pending header changes; out-of-range/unsafe header rows rejected before state changes.
+
 ## v0.2.15
 - Apply-header and run-check use the same strict header parsing; illegal values like 2abc/2.5 are rejected instead of truncated.
 
