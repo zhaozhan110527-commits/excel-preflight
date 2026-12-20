@@ -79,3 +79,10 @@ def test_header_null_rejected():
 def test_mobile_guess():
     r = check([["Mobile"],["123"]])
     assert any("mobile" in e["issue"] for e in r["errors"])
+
+def test_unknown_rule_field_rejected():
+    try:
+        check([["Code"],["A"],["A"]], rules=[{"header":"Code","uniqe":True}])
+        assert False
+    except ValueError:
+        pass
