@@ -38,6 +38,7 @@ class El {
     for (const m of this._html.matchAll(/<(input|select)[^>]*class="(\w+)"([^>]*)>/g)) {
       const el = new El(m[1]);
       el.className = m[2];
+      el.checked = false;
       if (/\bchecked\b/.test(m[3])) el.checked = true;
       const val = m[3].match(/value="([^"]*)"/);
       if (val) el.value = val[1];
@@ -87,7 +88,7 @@ function loadPage(xlsxStub) {
       getElementById: (id) => (byId[id] ??= new El(id === "sheet" ? "select" : "div")),
       createElement: (tag) => new El(tag),
       querySelectorAll: (sel) => (sel === ".industryTpl" ? industry : []),
-      addEventListener: () => {},
+      addEventListener: (type, fn) => { if (type === "change") sandbox._changeHandler = fn; },
     },
     URL: { createObjectURL: () => "blob:x", revokeObjectURL: () => {} },
     Blob,
@@ -99,7 +100,8 @@ function loadPage(xlsxStub) {
   vm.runInContext(script, ctx);
   const run = (code) => vm.runInContext(code, ctx);
   run('$("headerRow").value="1"');
-  return { ctx, run, byId, alerts, industry };
+  return { ctx, run, byId, alerts, industry,
+           dispatchChange: (target) => sandbox._changeHandler({ target }) };
 }
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
@@ -216,6 +218,158 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
   const rules = JSON.parse(run("JSON.stringify(collectRules())"));
   assert.strictEqual(rules.find((r) => r.header === "Class").required, true);
   assert.strictEqual(rules.find((r) => r.header === "Customer").unique, true);
+}
+
+// 7) Rule JSON async order: latest user operation wins per column,
+//    uncovered columns still merge (partial-merge semantics preserved).
+{
+  const setupPage = () => {
+    const page = loadPage();
+    page.run(`rawRows=[["Code","Note","Score"],["1","a","50"],["1","b","60"]];rows=rawRows;setup();`);
+    return page;
+  };
+  const delayedImport = (page, text) => {
+    let release;
+    const pending = page.byId.importTpl.onchange({
+      target: { files: [{ name: "r.json", text: () => new Promise((r) => { release = () => r(text); }) }], value: "x" },
+    });
+    return { pending, release: async () => { await tick(); release(); await pending; } };
+  };
+  const fastImport = (page, text) =>
+    page.byId.importTpl.onchange({ target: { files: [{ name: "r.json", text: async () => text }], value: "x" } });
+  const ruleOf = (page, h) =>
+    JSON.parse(page.run("JSON.stringify(collectRules())")).find((r) => r.header === h);
+
+  // slow close-Unique, fast open-Unique -> stays open, duplicate reported
+  {
+    const page = setupPage();
+    const slow = delayedImport(page, JSON.stringify([{ header: "Code", unique: false, type: "text" }]));
+    await fastImport(page, JSON.stringify([{ header: "Code", unique: true, type: "text" }]));
+    await slow.release();
+    assert.strictEqual(ruleOf(page, "Code").unique, true);
+    page.run(`$("check").onclick()`);
+    assert.ok(page.run("lastErrors.length") >= 1, "duplicate must not be let through");
+  }
+  // slow open-Unique, fast close-Unique -> stays closed
+  {
+    const page = setupPage();
+    const slow = delayedImport(page, JSON.stringify([{ header: "Code", unique: true, type: "text" }]));
+    await fastImport(page, JSON.stringify([{ header: "Code", unique: false, type: "text" }]));
+    await slow.release();
+    assert.strictEqual(ruleOf(page, "Code").unique, false);
+  }
+  // slow max=90, fast max=40 -> 40
+  {
+    const page = setupPage();
+    const slow = delayedImport(page, JSON.stringify([{ header: "Score", type: "number", max: 90 }]));
+    await fastImport(page, JSON.stringify([{ header: "Score", type: "number", max: 40 }]));
+    await slow.release();
+    assert.strictEqual(ruleOf(page, "Score").max, 40);
+  }
+  // slow defines Code, fast defines only Note -> both retained
+  {
+    const page = setupPage();
+    const slow = delayedImport(page, JSON.stringify([{ header: "Code", unique: true, type: "text" }]));
+    await fastImport(page, JSON.stringify([{ header: "Note", required: true, type: "text" }]));
+    await slow.release();
+    assert.strictEqual(ruleOf(page, "Code").unique, true);
+    assert.strictEqual(ruleOf(page, "Note").required, true);
+  }
+  // manual edit during slow read wins its column, other columns merge
+  {
+    const page = setupPage();
+    const slow = delayedImport(page, JSON.stringify([
+      { header: "Code", unique: false, type: "text" },
+      { header: "Note", required: true, type: "text" }]));
+    await tick();
+    const trs = page.byId.rules.querySelector("tbody").children;
+    trs[0].querySelector(".uniq").checked = true;
+    page.dispatchChange({ closest: (sel) => (sel === "#rules" ? {} : sel === "tr" ? trs[0] : null) });
+    await slow.release();
+    assert.strictEqual(ruleOf(page, "Code").unique, true, "latest manual edit wins");
+    assert.strictEqual(ruleOf(page, "Note").required, true, "uncovered column merges");
+  }
+  // slow valid + fast invalid -> slow still applies; slow invalid + fast valid -> fast stays
+  {
+    const page = setupPage();
+    const slow = delayedImport(page, JSON.stringify([{ header: "Code", unique: true, type: "text" }]));
+    await fastImport(page, JSON.stringify([{ header: "Code", uniqe: true }]));
+    await slow.release();
+    assert.strictEqual(ruleOf(page, "Code").unique, true);
+  }
+  {
+    const page = setupPage();
+    const slow = delayedImport(page, JSON.stringify([{ header: "Code", uniqe: true }]));
+    await fastImport(page, JSON.stringify([{ header: "Code", unique: true, type: "text" }]));
+    await slow.release();
+    assert.strictEqual(ruleOf(page, "Code").unique, true);
+  }
+  // file switch during slow read discards it
+  {
+    const page = setupPage();
+    const slow = delayedImport(page, JSON.stringify([{ header: "Code", unique: true, type: "text" }]));
+    await tick();
+    page.run(`$("demo").onclick()`);
+    await slow.release();
+    assert.match(page.alerts.at(-1), /discarded/);
+  }
+}
+
+// 8) Real industry switch Education -> CRM leaves no Class residue.
+{
+  const { run, industry } = loadPage();
+  run(`rawRows=[["Student ID","Name","Class","Customer","Mobile","Email","ID Card"],
+       ["1","Alice","A","Alice","13800138000","a@x.com",""]];rows=rawRows;setup();`);
+  industry[0].onclick(); // Education
+  let rules = JSON.parse(run("JSON.stringify(collectRules())"));
+  assert.strictEqual(rules.find((r) => r.header === "Class").required, true);
+  industry[2].onclick(); // CRM
+  rules = JSON.parse(run("JSON.stringify(collectRules())"));
+  assert.strictEqual(rules.find((r) => r.header === "Class").required, false);
+  assert.strictEqual(rules.find((r) => r.header === "Customer").required, true);
+  assert.deepStrictEqual(
+    JSON.parse(run("JSON.stringify(lastTemplateRules.map(r=>r.header))")),
+    ["Customer", "Mobile", "Email", "ID Card"]);
+  run(`$("check").onclick()`);
+  assert.strictEqual(run("lastErrors.length"), 0);
+}
+
+// 9) Strict pending-header matrix across entry points + save/load round-trip
+//    + target-template continuous-upload order.
+{
+  const page = loadPage();
+  const { run, byId, industry } = page;
+  run(`rawRows=[["Code","Name"],["1","Alice"],["2","Bob"]];rows=rawRows;setup();`);
+  run(`applyRules([{header:"Code",unique:true,type:"text"}])`);
+  run(`$("saveTpl").onclick()`);
+  const rulesBefore = run("JSON.stringify(collectRules())");
+  for (const bad of ["2abc", "2.5", "0", "", "abc", "1.5", "1abc", "-1", "01", "2", "99"]) {
+    byId.headerRow.value = bad;
+    industry.forEach((b) => b.onclick());
+    byId.loadTpl.onclick();
+    byId.check.onclick();
+    await byId.importTpl.onchange({ target: { files: [{ name: "r.json",
+      text: async () => JSON.stringify([{ header: "Name", required: true }]) }], value: "x" } });
+    assert.strictEqual(run("JSON.stringify(collectRules())"), rulesBefore,
+      `pending header "${bad}" must block every template entry point`);
+    assert.strictEqual(run("appliedHeaderRow"), 1);
+  }
+  // save/load round-trip restores rules after a manual change
+  byId.headerRow.value = "1";
+  const trs = byId.rules.querySelector("tbody").children;
+  trs[0].querySelector(".uniq").checked = false;
+  byId.loadTpl.onclick();
+  assert.strictEqual(trs[0].querySelector(".uniq").checked, true);
+  // slow target A, fast target B, A finishes last -> B kept
+  let release;
+  const slowTarget = byId.targetTpl.onchange({ target: { files: [{ name: "a.csv",
+    text: () => new Promise((r) => { release = () => r("Code\n"); }) }], value: "x" } });
+  await tick();
+  await byId.targetTpl.onchange({ target: { files: [{ name: "b.csv",
+    text: async () => "Code,Name\n" }], value: "x" } });
+  release();
+  await slowTarget;
+  assert.deepStrictEqual([...run("lastTargetHead")], ["Code", "Name"]);
 }
 
 console.log("web_regressions: all passed");

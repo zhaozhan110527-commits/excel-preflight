@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.2.18
+- Rule-template operations are ordered by user initiation, not file-read completion: a slow JSON import finishing after a newer import, saved-template load, industry template or manual edit can no longer overwrite the newer rule for the same column, while columns the newer operation did not cover still merge (partial-merge semantics preserved). Industry replacement acts as a barrier for earlier pending imports.
+- Expanded web regression tests: JSON async ordering (unique/max/manual-edit/invalid/file-switch), real Education to CRM switch, strict pending-header matrix across entry points, save/load round-trip, target-template continuous-upload order.
+
 ## v0.2.17
 - Blank/whitespace candidate header rows and header rows below an XLSX sheet's used-range start are rejected before any state changes; the previous rules, target template, report and exports are preserved.
 - Target-template and rule-template uploads re-validate the data/header context after the async file read, so a stale read cannot commit over a changed header, file or sheet.
