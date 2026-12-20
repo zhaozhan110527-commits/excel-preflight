@@ -75,7 +75,7 @@ def guess_rule(header, samples):
     h = header.lower(); rule = {"header": header, "type": "text"}
     if re.search(r"学号|姓名|编号|^id$|student.?id|full.?name|^name$|order.?id|sku", h): rule["required"] = True
     if re.search(r"学号|编号|^id$|student.?id|order.?id|sku", h): rule["unique"] = True
-    if re.search(r"手机|电话|^phone$|^tel$|phone_|_phone", h): rule["type"] = "phone"
+    if re.search(r"手机|电话|^phone$|^tel$|phone_|_phone|^mobile$|mobile|^tel$|phone_|_phone", h): rule["type"] = "phone"
     elif re.search(r"邮箱|email|mail", h): rule["type"] = "email"
     elif re.search(r"身份证|idcard", h): rule["type"] = "idcard"
     elif re.search(r"日期|^date$|_date$|date_|时间", h): rule["type"] = "date"
@@ -124,8 +124,12 @@ def check(rows, header_row=1, rules=None):
                 raise ValueError("Each rule must be an object with a header")
             if r.get("type", "text") not in ("text","number","date","phone","email","idcard"):
                 raise ValueError(f"Unknown rule type: {r.get('type')}")
-            if "required" not in r and "req" in r: r["required"] = r["req"]
-            if "unique" not in r and "uniq" in r: r["unique"] = r["uniq"]
+            if not isinstance(r.get("header"), str) or not r["header"].strip():
+                raise ValueError("Rule header must be a non-empty string")
+            for a, b in (("required", "req"), ("unique", "uniq")):
+                if a in r and b in r and bool(r[a]) != bool(r[b]):
+                    raise ValueError(f"Conflicting rule fields {a}/{b}")
+                if a not in r and b in r: r[a] = r[b]
             for k in ("required", "unique"):
                 if k in r and not isinstance(r[k], bool):
                     raise ValueError(f"Rule {k} must be true/false")
@@ -156,11 +160,12 @@ def check(rows, header_row=1, rules=None):
         if not t: errors.append({"row":header_row,"col":col_name(i),"value":"","issue":"Empty header"})
         elif t in seen_h: errors.append({"row":header_row,"col":f"{col_name(i)} {t}","value":t,"issue":f"Duplicate header, first at {seen_h[t]} column"})
         else: seen_h[t] = col_name(i)
+    explicit_rules = rules is not None
     if rules is None:
         rules = [guess_rule(h, [str(r[i]) if i < len(r) else "" for r in rows[1:6]])
                  for i, h in enumerate(headers)]
     seen_rule = set()
-    for r in rules:
+    for r in (rules if explicit_rules else []):
         if r["header"] in seen_rule:
             raise ValueError("Duplicate rule for column: " + str(r["header"]))
         seen_rule.add(r["header"])
