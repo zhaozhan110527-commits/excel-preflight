@@ -87,6 +87,7 @@ $("applyHeader").onclick=()=>{if(!rawRows.length)return;
     if(want===appliedHeaderRow){return}
     setup(true);
     if(lastTemplateRules)applyRules(lastTemplateRules,true);
+    if(manualOverrides[appliedHeaderRow])applyRules(manualOverrides[appliedHeaderRow],true);
     recomputeTarget();invalidateResults();};
 function loadSheet(){
   const ws=workbook.Sheets[$("sheet").value];
@@ -119,7 +120,7 @@ function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&l
 function colName(i){let s="";i++;while(i>0){let m=(i-1)%26;s=String.fromCharCode(65+m)+s;i=(i-m-1)/26}return s}
 function guessType(name,samples){
   if(/score|grade|成绩|分数|^age$|年龄|amount|金额|quantity|数量|price|total/i.test(name))return"number";
-  if(/手机|电话|phone|tel|mobile/i.test(name))return"phone";
+  if(/手机|电话|^phone$|^tel$|phone_|_phone|^mobile$|mobile_|_mobile|mobile number|mobilephone/i.test(name))return"phone";
   if(/Email|email|mail/i.test(name))return"email";
   if(/ID card|idcard/i.test(name))return"idcard";
   if(/Date|date|时间/i.test(name))return"date";
@@ -127,7 +128,7 @@ function guessType(name,samples){
   if(vals.length&&vals.every(v=>!isNaN(Number(v))))return"number";
   return"text";
 }
-let headerWarnings=[], templateIssues=[], targetIssues=[], appliedHeaderRow=1, lastTemplateRules=null, lastTargetHead=null;
+let headerWarnings=[], templateIssues=[], targetIssues=[], appliedHeaderRow=1, lastTemplateRules=null, lastTargetHead=null, manualOverrides={};
 function setup(keepTemplate){
   if(!keepTemplate)$("headerRow").value=rowOffset+1;
   const hr=Math.max(rowOffset+1,parseInt($("headerRow").value)||1);
@@ -228,7 +229,9 @@ function invalidateResults(){
   if(!$("resultCard").hidden&&lastErrors.length>=0)
     $("stats").innerHTML+=' <span class="bad">Changed — run check again before exporting.</span>';}
 document.addEventListener("change",e=>{
-  if(e.target.closest&&(e.target.closest("#rules")||e.target.id==="headerRow"))invalidateResults();});
+  if(e.target.closest&&e.target.closest("#rules")){
+    manualOverrides[appliedHeaderRow]=collectRules();invalidateResults();}
+  else if(e.target.id==="headerRow")invalidateResults();});
 function download(name,content,type){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([content],{type}));a.download=name;a.click();URL.revokeObjectURL(a.href)}
 $("exportCsv").onclick=()=>{
   const safe=v=>{v=String(v);if(/^1[3-9]\d{9}$/.test(v))v=v.slice(0,3)+"****"+v.slice(-4);
@@ -261,6 +264,10 @@ function applyRules(list,silent){
     for(const k of ["min","max"])if(r[k]!==undefined&&r[k]!==""&&!isFinite(Number(r[k]))){alert("Rule "+k+" must be a finite number");return}
     for(const [a,b] of [["required","req"],["unique","uniq"]])
       if(a in r&&b in r&&!!r[a]!==!!r[b]){alert("Conflicting rule fields "+a+"/"+b+" — template rejected");return}
+    for(const k of ["required","unique","req","uniq"])
+      if(k in r&&typeof r[k]!=="boolean"){alert("Rule "+k+" must be true/false — template rejected");return}
+    if(r.min!==undefined&&r.max!==undefined&&r.min!==""&&r.max!==""&&Number(r.min)>Number(r.max)){
+      alert("Rule min must not exceed max — template rejected");return}
     if(r.enum!==undefined&&!(typeof r.enum==="string"||(Array.isArray(r.enum)&&r.enum.every(x=>typeof x==="string")))){
       alert("Rule enum must be a string or list of strings — template rejected");return}}
   lastTemplateRules=list;
@@ -303,7 +310,9 @@ $("targetTpl").onchange=async e=>{const f=e.target.files[0];if(!f)return;
     else{if(typeof XLSX==="undefined"){alert("Excel parser library not loaded (needs CDN)");return}
       const wb=XLSX.read(await f.arrayBuffer(),{type:"array"});
       trows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:"",raw:false});}
-    lastTargetHead=(trows.find(r=>r.some(c=>String(c).trim()!==""))||[]).map(c=>String(c).trim()).filter(Boolean);
+    const _th=(trows.find(r=>r.some(c=>String(c).trim()!==""))||[]).map(c=>String(c).trim()).filter(Boolean);
+    if(!_th.length){alert("Target template is empty — rejected, previous template kept");return}
+    lastTargetHead=_th;
     const tHead=lastTargetHead;const norm=x=>x.toLowerCase().replace(/[\s_-]+/g,"");
     const dataNorm=new Map(headers.map(h=>[norm(h),h]));
     const matched=[],missing=[];
@@ -312,15 +321,7 @@ $("targetTpl").onchange=async e=>{const f=e.target.files[0];if(!f)return;
     const extra=headers.filter(h=>!tNorm.has(norm(h)));
     const dup=tHead.filter((h,i)=>tHead.findIndex(x=>norm(x)===norm(h))!==i);
     const orderOk=matched.every((h,i)=>norm(headers[i]||"")===norm(h));
-    targetIssues=[...missing.map(h=>({row:1,col:h,value:"",issue:"Target template column missing: "+h})),
-      ...[...new Set(dup)].map(h=>({row:1,col:h,value:"",issue:"Duplicate column in target template: "+h}))];
-    invalidateResults();
-    $("targetInfo").innerHTML=
-      "<b>Template match:</b> "+matched.length+"/"+tHead.length+" columns matched"+
-      (missing.length?"<br><span class='bad'>Missing in your data: "+esc(missing.join(", "))+"</span>":"")+
-      (extra.length?"<br>Extra columns in your data (not in template): "+esc(extra.join(", ")):"")+
-      (dup.length?"<br><span class='bad'>Duplicate columns in template: "+esc([...new Set(dup)].join(", "))+"</span>":"")+
-      "<br>Column order: "+(orderOk?"same as template":"different from template (check before importing)");
+    recomputeTarget();
   }catch(err){alert("Template match failed: "+err.message)}};
 
 function recomputeTarget(){
