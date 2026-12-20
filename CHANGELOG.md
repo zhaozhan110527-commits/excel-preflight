@@ -1,5 +1,8 @@
 # Changelog
 
+## v0.2.20
+- The stale-report hint is now idempotent: repeated rule edits (including per-keystroke input events) show "Changed — run check again" only once.
+
 ## v0.2.19
 - Manual rule text edits (min/max/allowed values) register their operation order on the `input` event, so a value typed but not yet blurred is no longer overwritten by a slow template import finishing afterwards.
 - Per-column operation order is stored in a `Map`, so columns named `__proto__`, `constructor`, `prototype` or `toString` keep correct rule priority.

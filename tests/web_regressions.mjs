@@ -469,4 +469,24 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
   }
 }
 
+// 11) Repeated edits show the stale-report hint only once.
+{
+  const page = loadPage();
+  page.run(`rawRows=[["Amount"],["45"]];rows=rawRows;setup();$("check").onclick()`);
+  const trs = page.byId.rules.querySelector("tbody").children;
+  const input = trs[0].querySelector(".max");
+  input.type = "text";
+  for (const v of ["1", "12", "123", "1234", "12345"]) {
+    input.value = v;
+    page.dispatchInput({ type: "text",
+      closest: (sel) => (sel === "#rules" ? {} : sel === "tr" ? trs[0] : null) });
+  }
+  page.dispatchChange({ closest: (sel) => (sel === "#rules" ? {} : sel === "tr" ? trs[0] : null) });
+  const hints = page.byId.stats.innerHTML.split("Changed — run check again").length - 1;
+  assert.strictEqual(hints, 1);
+  assert.strictEqual(page.byId.exportCsv.disabled, true);
+  page.run(`$("check").onclick()`);
+  assert.ok(!page.byId.stats.innerHTML.includes("Changed — run check again"));
+}
+
 console.log("web_regressions: all passed");
