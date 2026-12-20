@@ -30,3 +30,23 @@ def test_extra_column_flagged():
     r = check([["Name"],["Alice","extra"]])
     assert any("Empty header" in e["issue"] for e in r["errors"])
     assert len(r["headers"]) == 2
+
+def test_strict_date_and_number():
+    rows = [["Date","Amount"],["2025-02-29","Infinity"],["2025-02-28","0x10"]]
+    rules = [{"header":"Date","type":"date"},{"header":"Amount","type":"number"}]
+    r = check(rows, rules=rules)
+    assert r["errorCount"] == 3, r["errors"]
+
+def test_missing_rule_column_raises():
+    try:
+        check([["Name"],["Alice"]], rules=[{"header":"Nope"}])
+        assert False
+    except ValueError:
+        pass
+
+def test_mask_and_csv_safe():
+    import sys, pathlib
+    sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "scripts"))
+    from excel_preflight import mask, csv_safe
+    assert mask("13800138000") == "138****8000"
+    assert csv_safe("=SUM(A1)") == "'=SUM(A1)"
