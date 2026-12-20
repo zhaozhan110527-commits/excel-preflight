@@ -1,5 +1,8 @@
 # Changelog
 
+## v0.2.10
+- Template rules merge per column across consecutive imports; saved/exported templates include missing-column constraints.
+
 ## v0.2.9
 - Template import purges stale same-column snapshots across header rows; web rejects unknown rule fields; stale results hidden on invalid header.
 
