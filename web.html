@@ -87,7 +87,7 @@ $("applyHeader").onclick=()=>{if(!rawRows.length)return;
     if(want===appliedHeaderRow){return}
     setup(true);
     if(lastTemplateRules)applyRules(lastTemplateRules,true);
-    if(manualOverrides[appliedHeaderRow])applyRules(manualOverrides[appliedHeaderRow],true);
+    if(manualOverrides[appliedHeaderRow])applyRules(manualOverrides[appliedHeaderRow],2);
     recomputeTarget();invalidateResults();};
 function loadSheet(){
   const ws=workbook.Sheets[$("sheet").value];
@@ -159,7 +159,7 @@ function setup(keepTemplate){
     <td class="muted">${esc(samples.find(s=>s!=="")||"")}</td>`;
     body.appendChild(tr);
   });
-  if(!keepTemplate){templateIssues=[];targetIssues=[];lastTemplateRules=null;lastTargetHead=null;
+  if(!keepTemplate){templateIssues=[];targetIssues=[];lastTemplateRules=null;lastTargetHead=null;manualOverrides={};
   $("targetInfo").textContent="Upload the target system's template file: we compare its columns with your data and report missing / extra / duplicate columns.";}
   $("rulesCard").hidden=false;$("resultCard").hidden=true;lastErrors=[];
   $("exportCsv").disabled=$("exportJson").disabled=$("exportMarked").disabled=true;
@@ -182,6 +182,10 @@ const typeLabel={number:"Not a number",date:"Not a valid date",phone:"Not a vali
 $("check").onclick=()=>{
   if((parseInt($("headerRow").value)||1)!==appliedHeaderRow){alert("Header row changed but not applied. Click Apply header row first.");return}
   const ruleRows=[...$("rules").querySelectorAll("tbody tr")];
+  for(const tr of ruleRows){for(const k of [".min",".max"]){const v=tr.querySelector(k).value.trim();
+    if(v!==""&&!isFinite(Number(v))){alert("Invalid range value: "+v);return}}
+    const mn=tr.querySelector(".min").value.trim(),mx=tr.querySelector(".max").value.trim();
+    if(mn!==""&&mx!==""&&Number(mn)>Number(mx)){alert("Min must not exceed max");return}}
   const rules=ruleRows.map(tr=>({req:tr.querySelector(".req").checked,uniq:tr.querySelector(".uniq").checked,
     type:tr.querySelector(".type").value,min:tr.querySelector(".min").value.trim(),max:tr.querySelector(".max").value.trim(),enums:tr.querySelector(".enum").value.split(/[,，]/).map(s=>s.trim()).filter(Boolean)}));
   const hr=appliedHeaderRow;lastErrors=[...headerWarnings,...templateIssues,...targetIssues];const seen=headers.map(()=>new Map());
@@ -270,14 +274,14 @@ function applyRules(list,silent){
       alert("Rule min must not exceed max — template rejected");return}
     if(r.enum!==undefined&&!(typeof r.enum==="string"||(Array.isArray(r.enum)&&r.enum.every(x=>typeof x==="string")))){
       alert("Rule enum must be a string or list of strings — template rejected");return}}
-  lastTemplateRules=list;
+  if(silent!==2)lastTemplateRules=list;
   const trs=[...$("rules").querySelectorAll("tbody tr")];const unmatched=[];
   list.forEach(r=>{const i=headers.indexOf(r.header);if(i<0||!trs[i]){unmatched.push(r.header);return}const tr=trs[i];
     tr.querySelector(".req").checked=!!(r.required??r.req);tr.querySelector(".uniq").checked=!!(r.unique??r.uniq);
     tr.querySelector(".type").value=r.type||"text";tr.querySelector(".min").value=r.min??"";
     tr.querySelector(".max").value=r.max??"";
     tr.querySelector(".enum").value=Array.isArray(r.enum)?r.enum.join(","):(r.enum||"");});
-  templateIssues=unmatched.map(h=>({row:appliedHeaderRow,col:h,value:"",issue:"Template column missing from your file: "+h}));
+  if(silent!==2)templateIssues=unmatched.map(h=>({row:appliedHeaderRow,col:h,value:"",issue:"Template column missing from your file: "+h}));
   invalidateResults();
   if(!silent)alert(unmatched.length?("Template applied, but these columns are MISSING from your file (will count as errors): "+unmatched.join(", "))
     :"Template applied (all columns matched)");}
@@ -300,8 +304,7 @@ const INDUSTRY={
  shop:[{header:"Order ID",required:true,unique:true,type:"text"},{header:"Product",required:true,type:"text"},{header:"Quantity",required:true,type:"number",min:1},{header:"Amount",required:true,type:"number",min:0},{header:"Mobile",type:"phone"},{header:"Order Date",type:"date"}],
  crm:[{header:"Customer",required:true,type:"text"},{header:"Mobile",required:true,unique:true,type:"phone"},{header:"Email",type:"email"},{header:"ID Card",type:"idcard"}]};
 document.querySelectorAll(".industryTpl").forEach(b=>b.onclick=()=>{
-  const list=INDUSTRY[b.dataset.tpl].map(r=>({...r,req:r.required,uniq:r.unique,
-    enum:Array.isArray(r.enum)?r.enum.join(","):(r.enum||"")}));
+  const list=INDUSTRY[b.dataset.tpl].map(r=>({...r}));
   applyRules(list);});
 
 $("targetTpl").onchange=async e=>{const f=e.target.files[0];if(!f)return;
@@ -321,7 +324,7 @@ $("targetTpl").onchange=async e=>{const f=e.target.files[0];if(!f)return;
     const extra=headers.filter(h=>!tNorm.has(norm(h)));
     const dup=tHead.filter((h,i)=>tHead.findIndex(x=>norm(x)===norm(h))!==i);
     const orderOk=matched.every((h,i)=>norm(headers[i]||"")===norm(h));
-    recomputeTarget();
+    recomputeTarget();invalidateResults();
   }catch(err){alert("Template match failed: "+err.message)}};
 
 function recomputeTarget(){
@@ -335,7 +338,9 @@ function recomputeTarget(){
   targetIssues=[...missing.map(h=>({row:appliedHeaderRow,col:h,value:"",issue:"Target template column missing: "+h})),
     ...[...new Set(dup)].map(h=>({row:appliedHeaderRow,col:h,value:"",issue:"Duplicate column in target template: "+h}))];
   const uniqMatched=new Set(matched.map(norm)).size;
+  const extra=headers.filter(h=>!new Set(tHead.map(norm)).has(norm(h)));
   $("targetInfo").innerHTML="<b>Template match:</b> "+uniqMatched+"/"+new Set(tHead.map(norm)).size+" columns matched"+
+    (extra.length?"<br>Extra columns in your data: "+esc(extra.join(", ")):"")+
     (missing.length?"<br><span class='bad'>Missing in your data: "+esc(missing.join(", "))+"</span>":"")+
     (dup.length?"<br><span class='bad'>Duplicate columns in target template: "+esc([...new Set(dup)].join(", "))+"</span>":"");}
 </script></body></html>
