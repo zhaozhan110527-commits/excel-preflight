@@ -131,8 +131,15 @@ def check(rows, header_row=1, rules=None):
                     raise ValueError(f"Rule {k} must be true/false")
             for k in ("min", "max"):
                 if r.get(k) not in (None, ""):
-                    try: Decimal(str(r[k]))
+                    try:
+                        d = Decimal(str(r[k]))
                     except Exception: raise ValueError(f"Rule {k} must be a number")
+                    if not d.is_finite(): raise ValueError(f"Rule {k} must be finite")
+            if "enum" in r and r["enum"] is not None:
+                en = r["enum"]
+                if isinstance(en, str): pass
+                elif isinstance(en, list) and all(isinstance(x, str) for x in en): pass
+                else: raise ValueError("Rule enum must be a string or list of strings")
             if r.get("min") not in (None, "") and r.get("max") not in (None, "") \
                     and Decimal(str(r["min"])) > Decimal(str(r["max"])):
                 raise ValueError("Rule min must not exceed max")
@@ -152,6 +159,11 @@ def check(rows, header_row=1, rules=None):
     if rules is None:
         rules = [guess_rule(h, [str(r[i]) if i < len(r) else "" for r in rows[1:6]])
                  for i, h in enumerate(headers)]
+    seen_rule = set()
+    for r in rules:
+        if r["header"] in seen_rule:
+            raise ValueError("Duplicate rule for column: " + str(r["header"]))
+        seen_rule.add(r["header"])
     missing = [r["header"] for r in rules if r["header"] not in headers]
     if missing:
         raise ValueError("Rule columns not found: " + " , ".join(missing))
