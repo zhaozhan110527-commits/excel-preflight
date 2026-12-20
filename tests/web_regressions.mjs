@@ -58,6 +58,17 @@ class El {
       return this._tbody;
     }
     if (sel.startsWith(".")) return this._byClass[sel.slice(1)] || null;
+    if (sel.startsWith("#")) {
+      // mimic browser: element exists only while present in innerHTML;
+      // attribute quotes are normalized by the browser, so match by id only
+      const id = sel.slice(1);
+      if (!new RegExp(`id=["']${id}["']`).test(this._html)) return null;
+      const self = this;
+      return { remove() {
+        self._html = self._html.replace(
+          new RegExp(`<span[^>]*id=["']${id}["'][^>]*>[^<]*</span>`), "");
+      } };
+    }
     return null;
   }
   querySelectorAll(sel) {

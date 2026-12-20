@@ -1,5 +1,8 @@
 # Changelog
 
+## v0.2.22
+- Stale success message removal now deletes the `#checkPassed` DOM element directly; the v0.2.21 regex only matched single-quoted attributes and failed in real browsers, which serialize attributes with double quotes.
+
 ## v0.2.21
 - Editing rules after a clean check now removes the stale "No issues found" success message, leaving only the single stale-report hint until the next check.
 
