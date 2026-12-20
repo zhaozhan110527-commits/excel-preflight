@@ -1,5 +1,8 @@
 # Changelog
 
+## v0.2.13
+- Template application is rejected while a header-row change is unapplied, so data range can never shift implicitly.
+
 ## v0.2.12
 - Industry template replacement resets all column controls to defaults before applying, so results no longer depend on template click history.
 
