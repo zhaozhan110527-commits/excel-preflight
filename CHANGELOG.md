@@ -1,5 +1,8 @@
 # Changelog
 
+## v0.2.4
+- Manual rule overrides survive header switching; empty target templates rejected; unified target-match counting; web boolean/range validation; Mobile alias narrowing.
+
 ## v0.2.3
 - Header change recomputes target-template matching; re-applying same header preserves manual rules; web rejects alias conflicts and invalid enums; one-to-one template match counting; Mobile keyword narrowed.
 
