@@ -50,3 +50,17 @@ def test_mask_and_csv_safe():
     from excel_preflight import mask, csv_safe
     assert mask("13800138000") == "138****8000"
     assert csv_safe("=SUM(A1)") == "'=SUM(A1)"
+
+def test_duplicate_rule_rejected():
+    try:
+        check([["Score"],["105"]], rules=[{"header":"Score","max":100},{"header":"Score"}])
+        assert False
+    except ValueError:
+        pass
+
+def test_nonfinite_range_rejected():
+    try:
+        check([["Score"],["5"]], rules=[{"header":"Score","min":"NaN"}])
+        assert False
+    except ValueError:
+        pass
