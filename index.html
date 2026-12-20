@@ -17,7 +17,7 @@ input[type=text],select{padding:5px;border:1px solid #cbd5d1;border-radius:6px;f
 .muted{color:#64748b;font-size:13px}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 @media(max-width:640px){main{padding:0 8px 32px}.card{padding:12px}header{padding:16px}table{font-size:12px}button{padding:8px 12px}}
 </style></head><body>
-<header><h1>Excel Preflight <span style="font-size:12px;opacity:.8">v0.2.9</span></h1><p>Check before you import: required / type / uniqueness / allowed values, located by row and column. Runs locally; files never leave your computer.</p></header>
+<header><h1>Excel Preflight <span style="font-size:12px;opacity:.8">v0.2.10</span></h1><p>Check before you import: required / type / uniqueness / allowed values, located by row and column. Runs locally; files never leave your computer.</p></header>
 <main>
 <div class="card">
 <div class="drop" id="drop" role="button" tabindex="0" aria-label="Upload Excel or CSV file">Click or drop an Excel / CSV file here<input type="file" id="file" accept=".xlsx,.xls,.csv" hidden></div>
@@ -252,6 +252,8 @@ $("exportJson").onclick=()=>{const mask=v=>{v=String(v);
       totalRows:rows.slice(1).filter(r=>r.some(c=>String(c).trim()!=="")).length,
       errorCount:lastErrors.length,errors:lastErrors.map(e=>({...e,value:mask(e.value)}))},null,2),"application/json")};
 
+function collectFullRules(){const cur=collectRules();const have=new Set(cur.map(r=>r.header));
+  return [...cur,...(lastTemplateRules||[]).filter(r=>!have.has(r.header))]}
 function collectRules(){return [...$("rules").querySelectorAll("tbody tr")].map((tr,i)=>{
   const r={header:headers[i],required:tr.querySelector(".req").checked,unique:tr.querySelector(".uniq").checked,
   type:tr.querySelector(".type").value};
@@ -277,14 +279,19 @@ function applyRules(list,silent){
       alert("Rule min must not exceed max — template rejected");return}
     if(r.enum!==undefined&&!(typeof r.enum==="string"||(Array.isArray(r.enum)&&r.enum.every(x=>typeof x==="string")))){
       alert("Rule enum must be a string or list of strings — template rejected");return}}
-  if(silent===undefined){lastTemplateRules=list;}else if(silent!==2){lastTemplateRules=list;}
+  if(silent===undefined){
+    const merged=new Map((lastTemplateRules||[]).map(r=>[r.header,r]));
+    list.forEach(r=>merged.set(r.header,r));
+    lastTemplateRules=[...merged.values()];
+  }else if(silent!==2){/* restore: keep merged template */}
   const trs=[...$("rules").querySelectorAll("tbody tr")];const unmatched=[];
   list.forEach(r=>{const i=headers.indexOf(r.header);if(i<0||!trs[i]){unmatched.push(r.header);return}const tr=trs[i];
     tr.querySelector(".req").checked=!!(r.required??r.req);tr.querySelector(".uniq").checked=!!(r.unique??r.uniq);
     tr.querySelector(".type").value=r.type||"text";tr.querySelector(".min").value=r.min??"";
     tr.querySelector(".max").value=r.max??"";
     tr.querySelector(".enum").value=Array.isArray(r.enum)?r.enum.join(","):(r.enum||"");});
-  if(silent!==2)templateIssues=unmatched.map(h=>({row:appliedHeaderRow,col:h,value:"",issue:"Template column missing from your file: "+h}));
+  if(silent!==2)templateIssues=(lastTemplateRules||[]).filter(r=>!headers.includes(r.header))
+    .map(r=>({row:appliedHeaderRow,col:r.header,value:"",issue:"Template column missing from your file: "+r.header}));
   invalidateResults();
   if(silent===undefined){const tplCols=new Set(list.map(r=>r.header));
     for(const k of Object.keys(manualOverrides))
@@ -292,7 +299,7 @@ function applyRules(list,silent){
     manualOverrides[appliedHeaderRow]=collectRules();}
   if(!silent)alert(unmatched.length?("Template applied, but these columns are MISSING from your file (will count as errors): "+unmatched.join(", "))
     :"Template applied (all columns matched)");}
-$("saveTpl").onclick=()=>{if(!validHandRules())return;localStorage.setItem("excel-preflight-template",JSON.stringify(collectRules()));alert("Rules template saved in this browser")};
+$("saveTpl").onclick=()=>{if(!validHandRules())return;localStorage.setItem("excel-preflight-template",JSON.stringify(collectFullRules()));alert("Rules template saved in this browser")};
 $("loadTpl").onclick=()=>{const t=localStorage.getItem("excel-preflight-template");
   if(!t){alert("No saved template in this browser yet");return}applyRules(JSON.parse(t))};
 function validHandRules(){for(const tr of $("rules").querySelectorAll("tbody tr")){
@@ -300,7 +307,7 @@ function validHandRules(){for(const tr of $("rules").querySelectorAll("tbody tr"
         if(v!==""&&!isFinite(Number(v))){alert("Invalid range value: "+v);return false}}
       const mn=tr.querySelector(".min").value.trim(),mx=tr.querySelector(".max").value.trim();
       if(mn!==""&&mx!==""&&Number(mn)>Number(mx)){alert("Min must not exceed max");return false}}return true}
-    $("exportTpl").onclick=()=>{if(!validHandRules())return;download("preflight-rules.json",JSON.stringify(collectRules(),null,2),"application/json")};
+    $("exportTpl").onclick=()=>{if(!validHandRules())return;download("preflight-rules.json",JSON.stringify(collectFullRules(),null,2),"application/json")};
 $("importTpl").onchange=async e=>{const f=e.target.files[0];if(!f)return;
   try{applyRules(JSON.parse(await f.text()))}catch(err){alert("Template import failed: "+err.message)}};
 $("exportMarked").onclick=()=>{
