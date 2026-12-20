@@ -124,6 +124,9 @@ def check(rows, header_row=1, rules=None):
                 raise ValueError("Each rule must be an object with a header")
             if r.get("type", "text") not in ("text","number","date","phone","email","idcard"):
                 raise ValueError(f"Unknown rule type: {r.get('type')}")
+            unknown = set(r) - {"header","required","unique","req","uniq","type","min","max","enum"}
+            if unknown:
+                raise ValueError("Unknown rule fields: " + ", ".join(sorted(unknown)))
             if not isinstance(r.get("header"), str) or not r["header"].strip():
                 raise ValueError("Rule header must be a non-empty string")
             for k in ("required", "unique", "req", "uniq"):
@@ -255,6 +258,8 @@ def run(a):
         if Path(a.out).exists() and not a.force:
             raise ValueError("Report file exists; use --force to overwrite")
     rules = json.loads(Path(a.rules).read_text(encoding="utf-8")) if a.rules else None
+    if a.rules and not isinstance(rules, list):
+        raise ValueError("Rules JSON must be an array")
     result = check(read_file(a.file, a.sheet), a.header_row, rules)
     if not a.show_values:
         for e in result["errors"]:
