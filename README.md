@@ -28,7 +28,7 @@ Excel Preflight checks your file against import rules before you upload, and tel
 
 **Use it online: https://zhaozhan110527-commits.github.io/excel-preflight/**
 
-Or download and open `web.html`. Drop in your file, set per-column rules, click "Run check". Errors are highlighted in red; export an error report or your data with error marks. **Runs entirely locally — your file is never uploaded to any server.**
+Or download and open `web.html`. Drop in your file, set per-column rules, click "Run check". You can also upload the **target system's import template** to match columns and see missing / extra / duplicate columns and order differences. Errors are highlighted in red; export an error report or your data with error marks. **Runs entirely locally — your file is never uploaded to any server.**
 
 ### 2. Command line
 
