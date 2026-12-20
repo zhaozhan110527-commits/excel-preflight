@@ -489,4 +489,24 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
   assert.ok(!page.byId.stats.innerHTML.includes("Changed — run check again"));
 }
 
+// 12) Editing rules after a clean check removes the stale success message.
+{
+  const page = loadPage();
+  page.run(`rawRows=[["Amount"],["45"]];rows=rawRows;setup();$("check").onclick()`);
+  assert.ok(page.byId.stats.innerHTML.includes("No issues found"));
+  const trs = page.byId.rules.querySelector("tbody").children;
+  const input = trs[0].querySelector(".max");
+  input.type = "text"; input.value = "40";
+  page.dispatchInput({ type: "text",
+    closest: (sel) => (sel === "#rules" ? {} : sel === "tr" ? trs[0] : null) });
+  assert.ok(!page.byId.stats.innerHTML.includes("No issues found"));
+  assert.strictEqual(page.byId.stats.innerHTML.split("Changed — run check again").length - 1, 1);
+  assert.strictEqual(page.byId.exportCsv.disabled, true);
+  assert.strictEqual(page.byId.exportJson.disabled, true);
+  assert.strictEqual(page.byId.exportMarked.disabled, true);
+  page.run(`$("check").onclick()`);
+  assert.strictEqual(page.run("lastErrors.length"), 1);
+  assert.strictEqual(page.byId.exportCsv.disabled, false);
+}
+
 console.log("web_regressions: all passed");

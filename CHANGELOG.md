@@ -1,5 +1,8 @@
 # Changelog
 
+## v0.2.21
+- Editing rules after a clean check now removes the stale "No issues found" success message, leaving only the single stale-report hint until the next check.
+
 ## v0.2.20
 - The stale-report hint is now idempotent: repeated rule edits (including per-keystroke input events) show "Changed — run check again" only once.
 
