@@ -1,5 +1,8 @@
 # Changelog
 
+## v0.2.14
+- Strict header-row parsing: invalid pending header values (0, empty, decimals, text) also block template application.
+
 ## v0.2.13
 - Template application is rejected while a header-row change is unapplied, so data range can never shift implicitly.
 
