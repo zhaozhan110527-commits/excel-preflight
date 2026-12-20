@@ -1,5 +1,8 @@
 # Changelog
 
+## v0.2.6
+- Importing a new template clears stale manual snapshots; invalid hand-filled ranges cannot be exported/saved; Automobile compound fields no longer misread as mobile; CLI alias type validation; column-order hint; version shown in page.
+
 ## v0.2.5
 - Fix regressions: target-template upload invalidates old report, manual restore no longer overwrites template constraints, built-in industry templates work again, manual rules cleared per file, hand-filled range validation, extra-column hints restored, CLI Mobile aliases synced.
 
