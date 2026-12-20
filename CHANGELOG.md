@@ -1,5 +1,8 @@
 # Changelog
 
+## v0.2.11
+- Built-in industry templates replace previous template constraints instead of merging; imported partial rule JSON still merges per column.
+
 ## v0.2.10
 - Template rules merge per column across consecutive imports; saved/exported templates include missing-column constraints.
 
