@@ -17,7 +17,7 @@ input[type=text],select{padding:5px;border:1px solid #cbd5d1;border-radius:6px;f
 .muted{color:#64748b;font-size:13px}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 @media(max-width:640px){main{padding:0 8px 32px}.card{padding:12px}header{padding:16px}table{font-size:12px}button{padding:8px 12px}}
 </style></head><body>
-<header><h1>Excel Preflight <span style="font-size:12px;opacity:.8">v0.2.16</span></h1><p>Check before you import: required / type / uniqueness / allowed values, located by row and column. Runs locally; files never leave your computer.</p></header>
+<header><h1>Excel Preflight <span style="font-size:12px;opacity:.8">v0.2.17</span></h1><p>Check before you import: required / type / uniqueness / allowed values, located by row and column. Runs locally; files never leave your computer.</p></header>
 <main>
 <div class="card">
 <div class="drop" id="drop" role="button" tabindex="0" aria-label="Upload Excel or CSV file">Click or drop an Excel / CSV file here<input type="file" id="file" accept=".xlsx,.xls,.csv" hidden></div>
@@ -60,6 +60,7 @@ input[type=text],select{padding:5px;border:1px solid #cbd5d1;border-radius:6px;f
 </main>
 <script>
 let workbook=null, rows=[], rawRows=[], headers=[], lastErrors=[], fileName="", colOffset=0, rowOffset=0;
+let dataContextSeq=0, targetUploadSeq=0, fileLoadSeq=0;
 const $=id=>document.getElementById(id);
 const drop=$("drop"), fileInput=$("file");
 drop.onclick=()=>fileInput.click();drop.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();fileInput.click()}};
@@ -69,12 +70,15 @@ drop.ondrop=e=>{e.preventDefault();drop.style.background="";if(e.dataTransfer.fi
 fileInput.onchange=()=>{if(fileInput.files[0])loadFile(fileInput.files[0])};
 
 async function loadFile(f){
-  fileName=f.name;
+  const loadSeq=++fileLoadSeq;
   try{
-    if(/\.csv$/i.test(f.name)){ rawRows=parseCSV(await f.text());rows=rawRows;colOffset=0;rowOffset=0; workbook=null; $("sheet").innerHTML="<option>CSV</option>"; $("sheet").disabled=true; setup(); }
+    if(/\.csv$/i.test(f.name)){ const text=await f.text(); if(loadSeq!==fileLoadSeq)return;
+      fileName=f.name; rawRows=parseCSV(text);rows=rawRows;colOffset=0;rowOffset=0; workbook=null; $("sheet").innerHTML="<option>CSV</option>"; $("sheet").disabled=true; setup(); }
     else{
       if(typeof XLSX==="undefined"){alert("Excel parser library not loaded (needs CDN); try CSV or the demo.");return}
-      workbook=XLSX.read(await f.arrayBuffer(),{type:"array",cellDates:true});
+      const buf=await f.arrayBuffer(); if(loadSeq!==fileLoadSeq)return;
+      fileName=f.name;
+      workbook=XLSX.read(buf,{type:"array",cellDates:true});
       $("sheet").innerHTML=workbook.SheetNames.map(n=>`<option>${esc(n)}</option>`).join("");
       $("sheet").disabled=false; loadSheet();
     }
@@ -86,9 +90,11 @@ $("applyHeader").onclick=()=>{if(!rawRows.length)return;
     const hv=$("headerRow").value.trim();
     if(!/^[1-9]\d*$/.test(hv)){alert("Header row must be a positive whole number");return}
     const want=Number(hv);
+    if(!Number.isSafeInteger(want)){alert("Header row is beyond the data");return}
     if(want===appliedHeaderRow){return}
-    if(!Number.isSafeInteger(want)||want>rowOffset+rawRows.length){alert("Header row is beyond the data");return}
-    setup(true);
+    const err=headerCandidateError(want);
+    if(err){alert(err);return}
+    if(setup(true)===false)return;
     if(lastTemplateRules)applyRules(lastTemplateRules,true);
     if(manualOverrides[appliedHeaderRow])applyRules(manualOverrides[appliedHeaderRow],2);
     recomputeTarget();invalidateResults();};
@@ -132,14 +138,30 @@ function guessType(name,samples){
   return"text";
 }
 let headerWarnings=[], templateIssues=[], targetIssues=[], appliedHeaderRow=1, lastTemplateRules=null, lastTargetHead=null, manualOverrides={};
+function headerCandidateError(want){
+  if(!Number.isSafeInteger(want)||want<rowOffset+1||want>rowOffset+rawRows.length)
+    return "Header row "+want+" is outside the data (rows "+(rowOffset+1)+" to "+(rowOffset+rawRows.length)+")";
+  const cand=rawRows[want-1-rowOffset];
+  if(!cand||!cand.some(c=>String(c??"").trim()!==""))
+    return "Header row "+want+" is blank; choose a row that contains column names";
+  return null;
+}
 function setup(keepTemplate){
+  if(keepTemplate){
+    const hv=$("headerRow").value.trim();
+    const want=/^[1-9]\d*$/.test(hv)?Number(hv):NaN;
+    const err=headerCandidateError(want);
+    if(err){alert(err);return false}
+  }
+  dataContextSeq++;
   if(!keepTemplate){templateIssues=[];targetIssues=[];lastTemplateRules=null;lastTargetHead=null;manualOverrides={};lastErrors=[];
     $("headerRow").value=rowOffset+1;}
-  const hr=Math.max(rowOffset+1,parseInt($("headerRow").value)||1);
+  const hr=Number($("headerRow").value);
   appliedHeaderRow=hr;
   $("headerRow").value=hr;
   rows=rawRows.slice(hr-1-rowOffset);while(rows.length&&!rows[rows.length-1].some(c=>String(c).trim()!==""))rows.pop();
-  if(!rows.length||!rows[0].some(c=>String(c).trim()!=="")){alert("Header row "+hr+" is beyond the data");rows=[];headers=[];$("rulesCard").hidden=true;$("resultCard").hidden=true;lastErrors=[];return}
+  if(!rows.length||!rows[0].some(c=>String(c).trim()!=="")){alert("Header row "+hr+" is blank or beyond the data");rows=[];headers=[];$("rulesCard").hidden=true;$("resultCard").hidden=true;lastErrors=[];
+    $("exportCsv").disabled=$("exportJson").disabled=$("exportMarked").disabled=true;return false}
   const width=Math.max(...rows.map(r=>r.length));
   const firstRow=[...rows[0]];while(firstRow.length<width)firstRow.push("");
   headers=firstRow.map((h,i)=>String(h).trim()||("Column "+(i+1)));
@@ -225,7 +247,7 @@ function renderErrors(){
   $("errShown").textContent="Showing "+Math.min(list.length,500)+" of "+list.length+" errors (click a row to locate it in the preview)";
   $("errors").querySelector("tbody").innerHTML=list.slice(0,500).map(e=>`<tr data-row="${e.row}" style="cursor:pointer"><td>${e.row}</td><td>${esc(e.col)}</td><td>${esc(e.value)}</td><td class="err">${esc(e.issue)}</td></tr>`).join("")||"<tr><td colspan=4>"+(lastErrors.length?"No errors match the filter":"No errors")+"</td></tr>";
   $("errors").querySelectorAll("tbody tr[data-row]").forEach(tr=>tr.onclick=()=>{
-    const hr=Math.max(rowOffset+1,parseInt($("headerRow").value)||1);
+    const hr=appliedHeaderRow;
     const idx=+tr.dataset.row-hr;
     const prow=$("preview").querySelectorAll("tr")[idx];
     if(prow){prow.scrollIntoView({block:"center"});prow.style.outline="2px solid #b91c1c";
@@ -308,8 +330,10 @@ function applyRules(list,silent){
     for(const k of Object.keys(manualOverrides))
       manualOverrides[k]=manualOverrides[k].filter(r=>!tplCols.has(r.header));
     manualOverrides[appliedHeaderRow]=collectRules();}
-  if(!silent||silent==="replace")alert(unmatched.length?("Template applied, but these columns are MISSING from your file (will count as errors): "+unmatched.join(", "))
-    :"Template applied (all columns matched)");}
+  if(!silent||silent==="replace"){
+    const cumulativeMissing=(lastTemplateRules||[]).filter(r=>!headers.includes(r.header)).map(r=>r.header);
+    alert(cumulativeMissing.length?("Template applied, but after merging these template columns are MISSING from your file (will count as errors): "+cumulativeMissing.join(", "))
+      :"Template applied (all template columns matched after merging)");}}
 $("saveTpl").onclick=()=>{if(!validHandRules())return;localStorage.setItem("excel-preflight-template",JSON.stringify(collectFullRules()));alert("Rules template saved in this browser")};
 $("loadTpl").onclick=()=>{const t=localStorage.getItem("excel-preflight-template");
   if(!t){alert("No saved template in this browser yet");return}applyRules(JSON.parse(t))};
@@ -319,11 +343,15 @@ function validHandRules(){for(const tr of $("rules").querySelectorAll("tbody tr"
       const mn=tr.querySelector(".min").value.trim(),mx=tr.querySelector(".max").value.trim();
       if(mn!==""&&mx!==""&&Number(mn)>Number(mx)){alert("Min must not exceed max");return false}}return true}
     $("exportTpl").onclick=()=>{if(!validHandRules())return;download("preflight-rules.json",JSON.stringify(collectFullRules(),null,2),"application/json")};
-$("importTpl").onchange=async e=>{const f=e.target.files[0];if(!f)return;
-  try{applyRules(JSON.parse(await f.text()))}catch(err){alert("Template import failed: "+err.message)}};
+$("importTpl").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;
+  const ctx=dataContextSeq, head=appliedHeaderRow;
+  try{const parsed=JSON.parse(await f.text());
+    if(ctx!==dataContextSeq||head!==appliedHeaderRow||!headerInputOk()){
+      alert("Template import discarded: the data or header row changed while the file was being read");return}
+    applyRules(parsed)}catch(err){alert("Template import failed: "+err.message)}};
 $("exportMarked").onclick=()=>{
   const byRow=new Map();lastErrors.forEach(e=>{if(!byRow.has(e.row))byRow.set(e.row,[]);byRow.get(e.row).push(e.col+"："+e.issue)});
-  const hr=Math.max(rowOffset+1,parseInt($("headerRow").value)||1);
+  const hr=appliedHeaderRow;
   const q=v=>{v=String(v??"");return '"'+(/^[=+@\t\r]/.test(v)||/^-[^0-9.]/.test(v)?"'"+v:v).replace(/"/g,'""')+'"'};
   const lines=[[...headers,"Preflight issues"].map(q).join(",")];
   rows.slice(1).forEach((r,ri)=>{lines.push([...headers.map((h,c)=>r[c]??""),(byRow.get(ri+1+hr)||[]).join("；")].map(q).join(","))});
@@ -339,11 +367,14 @@ document.querySelectorAll(".industryTpl").forEach(b=>b.onclick=()=>{
 
 $("targetTpl").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;
   if(!headerInputOk()){alert("Header row changed but not applied. Click Apply header row first.");return}
+  const seq=++targetUploadSeq, ctx=dataContextSeq, head=appliedHeaderRow;
+  const contextStale=()=>seq!==targetUploadSeq||ctx!==dataContextSeq||head!==appliedHeaderRow||!headerInputOk();
   try{let trows;
     if(/\.csv$/i.test(f.name))trows=parseCSV(await f.text());
     else{if(typeof XLSX==="undefined"){alert("Excel parser library not loaded (needs CDN)");return}
       const wb=XLSX.read(await f.arrayBuffer(),{type:"array"});
       trows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:"",raw:false});}
+    if(contextStale()){alert("Target template upload discarded: the data or header row changed while the file was being read; previous template kept");return}
     const _th=(trows.find(r=>r.some(c=>String(c).trim()!==""))||[]).map(c=>String(c).trim()).filter(Boolean);
     if(!_th.length){alert("Target template is empty — rejected, previous template kept");return}
     lastTargetHead=_th;

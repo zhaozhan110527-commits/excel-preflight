@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.2.17
+- Blank/whitespace candidate header rows and header rows below an XLSX sheet's used-range start are rejected before any state changes; the previous rules, target template, report and exports are preserved.
+- Target-template and rule-template uploads re-validate the data/header context after the async file read, so a stale read cannot commit over a changed header, file or sheet.
+- Partial template merge prompt now reports the cumulative missing columns, matching the check report.
+- Invalid new-file/sheet setup disables all report export buttons.
+- Added dependency-free web regression tests (`node tests/web_regressions.mjs`) covering header validation, XLSX offset bounds, async upload races and template merge prompts. (CI workflow still pending push permission.)
+
 ## v0.2.16
 - Target-template upload respects pending header changes; out-of-range/unsafe header rows rejected before state changes.
 
