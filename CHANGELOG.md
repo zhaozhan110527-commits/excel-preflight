@@ -1,5 +1,8 @@
 # Changelog
 
+## v0.2.9
+- Template import purges stale same-column snapshots across header rows; web rejects unknown rule fields; stale results hidden on invalid header.
+
 ## v0.2.8
 - CLI rejects top-level null rules and unknown rule fields; empty-first-row files/sheets no longer inherit old state; partial-column templates restore consistently; web rejects null/bool/array ranges.
 
