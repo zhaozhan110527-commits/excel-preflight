@@ -17,7 +17,7 @@ input[type=text],select{padding:5px;border:1px solid #cbd5d1;border-radius:6px;f
 .muted{color:#64748b;font-size:13px}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 @media(max-width:640px){main{padding:0 8px 32px}.card{padding:12px}header{padding:16px}table{font-size:12px}button{padding:8px 12px}}
 </style></head><body>
-<header><h1>Excel Preflight <span style="font-size:12px;opacity:.8">v0.2.10</span></h1><p>Check before you import: required / type / uniqueness / allowed values, located by row and column. Runs locally; files never leave your computer.</p></header>
+<header><h1>Excel Preflight <span style="font-size:12px;opacity:.8">v0.2.11</span></h1><p>Check before you import: required / type / uniqueness / allowed values, located by row and column. Runs locally; files never leave your computer.</p></header>
 <main>
 <div class="card">
 <div class="drop" id="drop" role="button" tabindex="0" aria-label="Upload Excel or CSV file">Click or drop an Excel / CSV file here<input type="file" id="file" accept=".xlsx,.xls,.csv" hidden></div>
@@ -279,7 +279,8 @@ function applyRules(list,silent){
       alert("Rule min must not exceed max — template rejected");return}
     if(r.enum!==undefined&&!(typeof r.enum==="string"||(Array.isArray(r.enum)&&r.enum.every(x=>typeof x==="string")))){
       alert("Rule enum must be a string or list of strings — template rejected");return}}
-  if(silent===undefined){
+  if(silent==="replace"){lastTemplateRules=[];manualOverrides={};}
+  if(silent===undefined||silent==="replace"){
     const merged=new Map((lastTemplateRules||[]).map(r=>[r.header,r]));
     list.forEach(r=>merged.set(r.header,r));
     lastTemplateRules=[...merged.values()];
@@ -293,11 +294,11 @@ function applyRules(list,silent){
   if(silent!==2)templateIssues=(lastTemplateRules||[]).filter(r=>!headers.includes(r.header))
     .map(r=>({row:appliedHeaderRow,col:r.header,value:"",issue:"Template column missing from your file: "+r.header}));
   invalidateResults();
-  if(silent===undefined){const tplCols=new Set(list.map(r=>r.header));
+  if(silent===undefined||silent==="replace"){const tplCols=new Set(list.map(r=>r.header));
     for(const k of Object.keys(manualOverrides))
       manualOverrides[k]=manualOverrides[k].filter(r=>!tplCols.has(r.header));
     manualOverrides[appliedHeaderRow]=collectRules();}
-  if(!silent)alert(unmatched.length?("Template applied, but these columns are MISSING from your file (will count as errors): "+unmatched.join(", "))
+  if(!silent||silent==="replace")alert(unmatched.length?("Template applied, but these columns are MISSING from your file (will count as errors): "+unmatched.join(", "))
     :"Template applied (all columns matched)");}
 $("saveTpl").onclick=()=>{if(!validHandRules())return;localStorage.setItem("excel-preflight-template",JSON.stringify(collectFullRules()));alert("Rules template saved in this browser")};
 $("loadTpl").onclick=()=>{const t=localStorage.getItem("excel-preflight-template");
@@ -324,7 +325,7 @@ const INDUSTRY={
  crm:[{header:"Customer",required:true,type:"text"},{header:"Mobile",required:true,unique:true,type:"phone"},{header:"Email",type:"email"},{header:"ID Card",type:"idcard"}]};
 document.querySelectorAll(".industryTpl").forEach(b=>b.onclick=()=>{
   const list=INDUSTRY[b.dataset.tpl].map(r=>({...r}));
-  applyRules(list);});
+  applyRules(list,"replace");});
 
 $("targetTpl").onchange=async e=>{const f=e.target.files[0];if(!f)return;
   try{let trows;
