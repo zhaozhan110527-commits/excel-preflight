@@ -14,3 +14,19 @@ def test_demo_errors():
 
 def test_clean():
     assert check([["Name","Score"],["Alice","88"]])["errorCount"] == 0
+
+def test_alias_and_range_without_number_type():
+    rows = [["Student ID","Score"],["1","105"]]
+    rules = [{"header":"Student ID","req":True,"uniq":True},
+             {"header":"Score","type":"text","min":0,"max":100}]
+    r = check(rows, rules=rules)
+    assert any("Above maximum" in e["issue"] for e in r["errors"])
+
+def test_no_data_rows():
+    r = check([["Name"]])
+    assert r["errorCount"] >= 1
+
+def test_extra_column_flagged():
+    r = check([["Name"],["Alice","extra"]])
+    assert any("Empty header" in e["issue"] for e in r["errors"])
+    assert len(r["headers"]) == 2
