@@ -1,5 +1,8 @@
 # Changelog
 
+## v0.2.7
+- Only user-initiated template replacement clears manual overrides; internal template restore preserves them. Mobile-Number alias; CLI rejects null ranges.
+
 ## v0.2.6
 - Importing a new template clears stale manual snapshots; invalid hand-filled ranges cannot be exported/saved; Automobile compound fields no longer misread as mobile; CLI alias type validation; column-order hint; version shown in page.
 
