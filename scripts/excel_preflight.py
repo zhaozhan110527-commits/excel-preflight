@@ -124,9 +124,15 @@ def check(rows, header_row=1, rules=None):
                 raise ValueError("Each rule must be an object with a header")
             if r.get("type", "text") not in ("text","number","date","phone","email","idcard"):
                 raise ValueError(f"Unknown rule type: {r.get('type')}")
+            if "required" not in r and "req" in r: r["required"] = r["req"]
+            if "unique" not in r and "uniq" in r: r["unique"] = r["uniq"]
             for k in ("required", "unique"):
                 if k in r and not isinstance(r[k], bool):
                     raise ValueError(f"Rule {k} must be true/false")
+            for k in ("min", "max"):
+                if r.get(k) not in (None, ""):
+                    try: Decimal(str(r[k]))
+                    except Exception: raise ValueError(f"Rule {k} must be a number")
             if r.get("min") not in (None, "") and r.get("max") not in (None, "") \
                     and Decimal(str(r["min"])) > Decimal(str(r["max"])):
                 raise ValueError("Rule min must not exceed max")
@@ -172,7 +178,9 @@ def check(rows, header_row=1, rules=None):
             if rule.get("unique"):
                 if v in seen[c]: errors.append({**loc, "issue": f"Duplicate value, first seen on row {seen[c][v]}"})
                 else: seen[c][v] = ri + header_row
-            if t == "number" and _is_num(v):
+            if (rule.get("min") not in (None, "") or rule.get("max") not in (None, "")) and not _is_num(v) and t != "number":
+                errors.append({**loc, "issue": "Not a number"})
+            if _is_num(v):
                 if rule.get("min") not in (None, "") and Decimal(v) < Decimal(str(rule["min"])):
                     errors.append({**loc, "issue": f"Below minimum {rule['min']}"})
                 if rule.get("max") not in (None, "") and Decimal(v) > Decimal(str(rule["max"])):
@@ -181,6 +189,8 @@ def check(rows, header_row=1, rules=None):
                 errors.append({**loc, "issue": "Looks like scientific notation; long number may have lost precision", "severity": "warning"})
             if re.fullmatch(r"\d{16,}", v):
                 errors.append({**loc, "issue": "16+ digit number; Excel may have truncated it, store as text", "severity": "warning"})
+    if data_rows == 0:
+        errors.append({"row": header_row, "col": col_name(0), "value": "", "issue": "No data rows"})
     err_n = sum(1 for e in errors if e.get("severity") != "warning")
     return {"headers": headers, "dataRows": data_rows, "errorCount": err_n,
             "warningCount": len(errors) - err_n, "errors": errors}
@@ -189,10 +199,10 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description="Excel/CSV import preflight checker")
     ap.add_argument("file"); ap.add_argument("--rules", help="Rules JSON file")
     ap.add_argument("--header-row", type=int, default=1)
-    ap.add_argument("--sheet", help="工作表名（默认row 一个)")
-    ap.add_argument("--out", help="报告输出路径（.csv 或 .json)")
+    ap.add_argument("--sheet", help="Sheet name (default: first)")
+    ap.add_argument("--out", help="Report output path (.csv or .json)")
     ap.add_argument("--force", action="store_true", help="Allow overwriting an existing report file")
-    ap.add_argument("--show-values", action="store_true", help="报告中显示原始值（默认脱敏手机号/身份证)")
+    ap.add_argument("--show-values", action="store_true", help="Show raw values (phone/ID masked by default)")
     a = ap.parse_args(argv)
     try:
         return run(a)
@@ -212,7 +222,7 @@ def csv_safe(v):
 
 def run(a):
     if not a.file.lower().endswith((".xlsx", ".csv")):
-        raise ValueError("只支持 .xlsx / .csv（老式 .xls 请另存为 .xlsx)")
+        raise ValueError("Only .xlsx / .csv supported (save legacy .xls as .xlsx)")
     if a.out:
         if not a.out.lower().endswith((".csv", ".json")):
             raise ValueError("--out must end with .csv or .json")
@@ -236,7 +246,7 @@ def run(a):
                             csv_safe(e["issue"]), e.get("severity", "error")])
     elif a.out:
         Path(a.out).write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"Data rows {result["dataRows"]}, errors {result["errorCount"]}, warnings {result['warningCount']}")
+    print("Data rows {}, errors {}, warnings {}".format(result["dataRows"], result["errorCount"], result["warningCount"]))
     for e in result["errors"]:
         tag = "warnings" if e.get("severity") == "warning" else "errors"
         print(f"[{tag}] row {e['row']} {e['col']} value={e['value']!r} {e['issue']}")
