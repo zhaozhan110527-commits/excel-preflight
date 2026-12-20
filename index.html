@@ -15,11 +15,12 @@ th{background:#f0f4f1}td.err{background:#fdecec;color:#991b1b;font-weight:600}.s
 input[type=text],select{padding:5px;border:1px solid #cbd5d1;border-radius:6px;font-size:13px}
 .stat{display:inline-block;margin-right:18px;font-size:15px}.stat b{font-size:20px}.bad{color:#b91c1c}.ok{color:#15803d}
 .muted{color:#64748b;font-size:13px}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+@media(max-width:640px){main{padding:0 8px 32px}.card{padding:12px}header{padding:16px}table{font-size:12px}button{padding:8px 12px}}
 </style></head><body>
 <header><h1>Excel Preflight</h1><p>Check before you import: required / type / uniqueness / allowed values, located by row and column. Runs locally; files never leave your computer.</p></header>
 <main>
 <div class="card">
-<div class="drop" id="drop">Click or drop an Excel / CSV file here<input type="file" id="file" accept=".xlsx,.xls,.csv" hidden></div>
+<div class="drop" id="drop" role="button" tabindex="0" aria-label="Upload Excel or CSV file">Click or drop an Excel / CSV file here<input type="file" id="file" accept=".xlsx,.xls,.csv" hidden></div>
 <p class="muted" id="fileInfo">Supports .xlsx / .xls / .csv. First row is the header by default.</p>
 <div class="row"><button class="secondary" id="demo">Try the demo data</button>
 <label>Sheet <select id="sheet" disabled></select></label>
@@ -49,7 +50,9 @@ input[type=text],select{padding:5px;border:1px solid #cbd5d1;border-radius:6px;f
 </div>
 
 <div class="card" id="resultCard" hidden>
-<h3>Results</h3><p id="stats"></p>
+<h3>Results</h3><p id="stats" aria-live="polite"></p>
+<p class="row"><label>Filter errors <input type="text" id="errFilter" placeholder="column, value or issue"></label>
+<span class="muted" id="errShown"></span></p>
 <div class="scroll"><table id="errors"><thead><tr><th></th><th>Column</th><th>Value</th><th>Issue</th></tr></thead><tbody></tbody></table></div>
 <h4>Data preview (errors in red, first 100 rows)</h4>
 <div class="scroll"><table id="preview"></table></div>
@@ -190,12 +193,30 @@ $("check").onclick=()=>{
   const errCells=new Set(lastErrors.map(e=>e.row+":"+e.col.split(" ")[0]));
   $("stats").innerHTML=`<span class="stat">Data rows <b>${rows.slice(1).filter(r=>r.some(c=>String(c).trim()!=="")).length}</b></span><span class="stat">Errors <b class="${lastErrors.length?"bad":"ok"}">${lastErrors.length}</b></span>`+
     (lastErrors.length?"":"<span class='ok'>No issues found under the current rules.</span>");
-  $("errors").querySelector("tbody").innerHTML=lastErrors.map(e=>`<tr><td>${e.row}</td><td>${esc(e.col)}</td><td>${esc(e.value)}</td><td class="err">${esc(e.issue)}</td></tr>`).join("")||"<tr><td colspan=4>No errors</td></tr>";
+  renderErrors();
   $("preview").innerHTML="<tr>"+headers.map(h=>`<th>${esc(h)}</th>`).join("")+"</tr>"+
     rows.slice(1,101).map((r,ri)=>"<tr>"+headers.map((h,c)=>`<td class="${errCells.has((ri+1+hr)+":"+colName(c+colOffset))?"err":""}">${esc(r[c]??"")}</td>`).join("")+"</tr>").join("");
   $("resultCard").hidden=false;
   $("exportCsv").disabled=$("exportJson").disabled=$("exportMarked").disabled=false;
 };
+function renderErrors(){
+  const q=($("errFilter").value||"").toLowerCase();
+  const list=lastErrors.filter(e=>!q||(e.col+" "+e.value+" "+e.issue).toLowerCase().includes(q));
+  $("errShown").textContent="Showing "+Math.min(list.length,500)+" of "+list.length+" errors (click a row to locate it in the preview)";
+  $("errors").querySelector("tbody").innerHTML=list.slice(0,500).map(e=>`<tr data-row="${e.row}" style="cursor:pointer"><td>${e.row}</td><td>${esc(e.col)}</td><td>${esc(e.value)}</td><td class="err">${esc(e.issue)}</td></tr>`).join("")||"<tr><td colspan=4>No errors</td></tr>";
+  $("errors").querySelectorAll("tbody tr[data-row]").forEach(tr=>tr.onclick=()=>{
+    const hr=Math.max(1,parseInt($("headerRow").value)||1);
+    const idx=+tr.dataset.row-hr;
+    const prow=$("preview").querySelectorAll("tr")[idx];
+    if(prow){prow.scrollIntoView({block:"center"});prow.style.outline="2px solid #b91c1c";
+      setTimeout(()=>prow.style.outline="",1600);}
+    else alert("Row "+tr.dataset.row+" is beyond the 100-row preview");});}
+$("errFilter").oninput=renderErrors;
+// stale report invalidation: any rule change disables exports
+document.addEventListener("change",e=>{
+  if(e.target.closest&&e.target.closest("#rules")){
+    $("exportCsv").disabled=$("exportJson").disabled=$("exportMarked").disabled=true;
+    if(!$("resultCard").hidden)$("stats").innerHTML+=' <span class="bad">Rules changed — run check again before exporting.</span>';}});
 function download(name,content,type){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([content],{type}));a.download=name;a.click();URL.revokeObjectURL(a.href)}
 $("exportCsv").onclick=()=>{
   const safe=v=>{v=String(v);if(/^1[3-9]\d{9}$/.test(v))v=v.slice(0,3)+"****"+v.slice(-4);
