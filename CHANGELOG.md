@@ -1,5 +1,8 @@
 # Changelog
 
+## v0.2.12
+- Industry template replacement resets all column controls to defaults before applying, so results no longer depend on template click history.
+
 ## v0.2.11
 - Built-in industry templates replace previous template constraints instead of merging; imported partial rule JSON still merges per column.
 
