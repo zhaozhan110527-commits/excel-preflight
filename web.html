@@ -17,7 +17,7 @@ input[type=text],select{padding:5px;border:1px solid #cbd5d1;border-radius:6px;f
 .muted{color:#64748b;font-size:13px}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 @media(max-width:640px){main{padding:0 8px 32px}.card{padding:12px}header{padding:16px}table{font-size:12px}button{padding:8px 12px}}
 </style></head><body>
-<header><h1>Excel Preflight <span style="font-size:12px;opacity:.8">v0.2.6</span></h1><p>Check before you import: required / type / uniqueness / allowed values, located by row and column. Runs locally; files never leave your computer.</p></header>
+<header><h1>Excel Preflight <span style="font-size:12px;opacity:.8">v0.2.7</span></h1><p>Check before you import: required / type / uniqueness / allowed values, located by row and column. Runs locally; files never leave your computer.</p></header>
 <main>
 <div class="card">
 <div class="drop" id="drop" role="button" tabindex="0" aria-label="Upload Excel or CSV file">Click or drop an Excel / CSV file here<input type="file" id="file" accept=".xlsx,.xls,.csv" hidden></div>
@@ -120,7 +120,7 @@ function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&l
 function colName(i){let s="";i++;while(i>0){let m=(i-1)%26;s=String.fromCharCode(65+m)+s;i=(i-m-1)/26}return s}
 function guessType(name,samples){
   if(/score|grade|成绩|分数|^age$|年龄|amount|金额|quantity|数量|price|total/i.test(name))return"number";
-  if(/手机|电话|^phone$|^tel$|phone_|_phone|^mobile$|^mobile_|_mobile$|_mobile_|^mobile number$|^mobilephone$/i.test(name))return"phone";
+  if(/手机|电话|^phone$|^tel$|phone_|_phone|^mobile$|^mobile_|_mobile$|_mobile_|^mobile[\s_-]?number$|^mobilephone$/i.test(name))return"phone";
   if(/Email|email|mail/i.test(name))return"email";
   if(/ID card|idcard/i.test(name))return"idcard";
   if(/Date|date|时间/i.test(name))return"date";
@@ -274,7 +274,7 @@ function applyRules(list,silent){
       alert("Rule min must not exceed max — template rejected");return}
     if(r.enum!==undefined&&!(typeof r.enum==="string"||(Array.isArray(r.enum)&&r.enum.every(x=>typeof x==="string")))){
       alert("Rule enum must be a string or list of strings — template rejected");return}}
-  if(silent!==2){lastTemplateRules=list;manualOverrides={};}
+  if(silent===undefined){lastTemplateRules=list;manualOverrides={};}else if(silent!==2){lastTemplateRules=list;}
   const trs=[...$("rules").querySelectorAll("tbody tr")];const unmatched=[];
   list.forEach(r=>{const i=headers.indexOf(r.header);if(i<0||!trs[i]){unmatched.push(r.header);return}const tr=trs[i];
     tr.querySelector(".req").checked=!!(r.required??r.req);tr.querySelector(".uniq").checked=!!(r.unique??r.uniq);
