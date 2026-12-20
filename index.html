@@ -82,7 +82,12 @@ async function loadFile(f){
   }catch(err){alert("Failed to parse file: "+err.message)}
 }
 $("sheet").onchange=loadSheet;
-$("applyHeader").onclick=()=>{if(rawRows.length){const prev=appliedHeaderRow;setup(true);if(prev===appliedHeaderRow&&lastTemplateRules)applyRules(lastTemplateRules,true);}};
+$("applyHeader").onclick=()=>{if(!rawRows.length)return;
+    const want=parseInt($("headerRow").value)||1;
+    if(want===appliedHeaderRow){return}
+    setup(true);
+    if(lastTemplateRules)applyRules(lastTemplateRules,true);
+    recomputeTarget();invalidateResults();};
 function loadSheet(){
   const ws=workbook.Sheets[$("sheet").value];
   const ref=ws["!ref"]?XLSX.utils.decode_range(ws["!ref"]):{s:{r:0,c:0}};
@@ -253,7 +258,11 @@ function applyRules(list,silent){
     if(seenR.has(r.header)){alert("Duplicate rule for column: "+r.header+" — template rejected, rules unchanged");return}
     seenR.add(r.header);
     if(r.type&&!["text","number","date","phone","email","idcard"].includes(r.type)){alert("Unknown rule type: "+r.type);return}
-    for(const k of ["min","max"])if(r[k]!==undefined&&r[k]!==""&&!isFinite(Number(r[k]))){alert("Rule "+k+" must be a finite number");return}}
+    for(const k of ["min","max"])if(r[k]!==undefined&&r[k]!==""&&!isFinite(Number(r[k]))){alert("Rule "+k+" must be a finite number");return}
+    for(const [a,b] of [["required","req"],["unique","uniq"]])
+      if(a in r&&b in r&&!!r[a]!==!!r[b]){alert("Conflicting rule fields "+a+"/"+b+" — template rejected");return}
+    if(r.enum!==undefined&&!(typeof r.enum==="string"||(Array.isArray(r.enum)&&r.enum.every(x=>typeof x==="string")))){
+      alert("Rule enum must be a string or list of strings — template rejected");return}}
   lastTemplateRules=list;
   const trs=[...$("rules").querySelectorAll("tbody tr")];const unmatched=[];
   list.forEach(r=>{const i=headers.indexOf(r.header);if(i<0||!trs[i]){unmatched.push(r.header);return}const tr=trs[i];
@@ -261,7 +270,7 @@ function applyRules(list,silent){
     tr.querySelector(".type").value=r.type||"text";tr.querySelector(".min").value=r.min??"";
     tr.querySelector(".max").value=r.max??"";
     tr.querySelector(".enum").value=Array.isArray(r.enum)?r.enum.join(","):(r.enum||"");});
-  templateIssues=unmatched.map(h=>({row:1,col:h,value:"",issue:"Template column missing from your file: "+h}));
+  templateIssues=unmatched.map(h=>({row:appliedHeaderRow,col:h,value:"",issue:"Template column missing from your file: "+h}));
   invalidateResults();
   if(!silent)alert(unmatched.length?("Template applied, but these columns are MISSING from your file (will count as errors): "+unmatched.join(", "))
     :"Template applied (all columns matched)");}
@@ -294,8 +303,8 @@ $("targetTpl").onchange=async e=>{const f=e.target.files[0];if(!f)return;
     else{if(typeof XLSX==="undefined"){alert("Excel parser library not loaded (needs CDN)");return}
       const wb=XLSX.read(await f.arrayBuffer(),{type:"array"});
       trows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:"",raw:false});}
-    const tHead=(trows.find(r=>r.some(c=>String(c).trim()!==""))||[]).map(c=>String(c).trim()).filter(Boolean);
-    const norm=x=>x.toLowerCase().replace(/[\s_-]+/g,"");
+    lastTargetHead=(trows.find(r=>r.some(c=>String(c).trim()!==""))||[]).map(c=>String(c).trim()).filter(Boolean);
+    const tHead=lastTargetHead;const norm=x=>x.toLowerCase().replace(/[\s_-]+/g,"");
     const dataNorm=new Map(headers.map(h=>[norm(h),h]));
     const matched=[],missing=[];
     tHead.forEach(h=>{(dataNorm.has(norm(h))?matched:missing).push(h)});
@@ -313,4 +322,19 @@ $("targetTpl").onchange=async e=>{const f=e.target.files[0];if(!f)return;
       (dup.length?"<br><span class='bad'>Duplicate columns in template: "+esc([...new Set(dup)].join(", "))+"</span>":"")+
       "<br>Column order: "+(orderOk?"same as template":"different from template (check before importing)");
   }catch(err){alert("Template match failed: "+err.message)}};
+
+function recomputeTarget(){
+  if(!lastTargetHead)return;
+  const tHead=lastTargetHead;
+  const norm=x=>x.toLowerCase().replace(/[\s_-]+/g,"");
+  const dataNorm=new Map(headers.map(h=>[norm(h),h]));
+  const matched=[],missing=[];
+  tHead.forEach(h=>{(dataNorm.has(norm(h))?matched:missing).push(h)});
+  const dup=tHead.filter((h,i)=>tHead.findIndex(x=>norm(x)===norm(h))!==i);
+  targetIssues=[...missing.map(h=>({row:appliedHeaderRow,col:h,value:"",issue:"Target template column missing: "+h})),
+    ...[...new Set(dup)].map(h=>({row:appliedHeaderRow,col:h,value:"",issue:"Duplicate column in target template: "+h}))];
+  const uniqMatched=new Set(matched.map(norm)).size;
+  $("targetInfo").innerHTML="<b>Template match:</b> "+uniqMatched+"/"+new Set(tHead.map(norm)).size+" columns matched"+
+    (missing.length?"<br><span class='bad'>Missing in your data: "+esc(missing.join(", "))+"</span>":"")+
+    (dup.length?"<br><span class='bad'>Duplicate columns in target template: "+esc([...new Set(dup)].join(", "))+"</span>":"");}
 </script></body></html>
