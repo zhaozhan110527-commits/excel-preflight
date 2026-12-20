@@ -1,5 +1,8 @@
 # Changelog
 
+## v0.2.5
+- Fix regressions: target-template upload invalidates old report, manual restore no longer overwrites template constraints, built-in industry templates work again, manual rules cleared per file, hand-filled range validation, extra-column hints restored, CLI Mobile aliases synced.
+
 ## v0.2.4
 - Manual rule overrides survive header switching; empty target templates rejected; unified target-match counting; web boolean/range validation; Mobile alias narrowing.
 
