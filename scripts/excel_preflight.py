@@ -75,7 +75,7 @@ def guess_rule(header, samples):
     h = header.lower(); rule = {"header": header, "type": "text"}
     if re.search(r"学号|姓名|编号|^id$|student.?id|full.?name|^name$|order.?id|sku", h): rule["required"] = True
     if re.search(r"学号|编号|^id$|student.?id|order.?id|sku", h): rule["unique"] = True
-    if re.search(r"手机|电话|^phone$|^tel$|phone_|_phone|^mobile$|mobile_|_mobile|mobile number|mobilephone|^tel$|phone_|_phone", h): rule["type"] = "phone"
+    if re.search(r"手机|电话|^phone$|^tel$|phone_|_phone|^mobile$|^mobile_|_mobile$|_mobile_|^mobile number$|^mobilephone$|^tel$|phone_|_phone", h): rule["type"] = "phone"
     elif re.search(r"邮箱|email|mail", h): rule["type"] = "email"
     elif re.search(r"身份证|idcard", h): rule["type"] = "idcard"
     elif re.search(r"日期|^date$|_date$|date_|时间", h): rule["type"] = "date"
@@ -126,6 +126,9 @@ def check(rows, header_row=1, rules=None):
                 raise ValueError(f"Unknown rule type: {r.get('type')}")
             if not isinstance(r.get("header"), str) or not r["header"].strip():
                 raise ValueError("Rule header must be a non-empty string")
+            for k in ("required", "unique", "req", "uniq"):
+                if k in r and not isinstance(r[k], bool):
+                    raise ValueError(f"Rule {k} must be true/false")
             for a, b in (("required", "req"), ("unique", "uniq")):
                 if a in r and b in r and bool(r[a]) != bool(r[b]):
                     raise ValueError(f"Conflicting rule fields {a}/{b}")
