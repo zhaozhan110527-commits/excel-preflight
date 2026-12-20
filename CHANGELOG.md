@@ -1,5 +1,8 @@
 # Changelog
 
+## v0.2.3
+- Header change recomputes target-template matching; re-applying same header preserves manual rules; web rejects alias conflicts and invalid enums; one-to-one template match counting; Mobile keyword narrowed.
+
 ## v0.2.2
 - Cross-file header-row reset, unapplied header changes block check, re-applying same header keeps template constraints, web duplicate-rule rejection, normalized target-template duplicate detection, CLI duplicate-header data error, header type/alias validation, Mobile column guess, negative-number preservation in marked CSV, strict date separators.
 
