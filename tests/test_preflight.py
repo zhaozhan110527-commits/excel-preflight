@@ -64,3 +64,18 @@ def test_nonfinite_range_rejected():
         assert False
     except ValueError:
         pass
+
+def test_duplicate_header_is_data_error_not_config():
+    r = check([["Name","Name"],["Alice","Bob"]])
+    assert r["errorCount"] >= 1
+
+def test_header_null_rejected():
+    try:
+        check([["Name"],["Alice"]], rules=[{"header": None}])
+        assert False
+    except ValueError:
+        pass
+
+def test_mobile_guess():
+    r = check([["Mobile"],["123"]])
+    assert any("mobile" in e["issue"] for e in r["errors"])
