@@ -1,5 +1,8 @@
 # Changelog
 
+## v0.2.2
+- Cross-file header-row reset, unapplied header changes block check, re-applying same header keeps template constraints, web duplicate-rule rejection, normalized target-template duplicate detection, CLI duplicate-header data error, header type/alias validation, Mobile column guess, negative-number preservation in marked CSV, strict date separators.
+
 ## v0.2.1
 - Structural errors now count in results: missing template/target columns, duplicate target columns; stale results invalidated on any data/rule/template change; physical row numbers for offset sheets; CLI rejects duplicate/conflicting rules, non-finite ranges and invalid enum types; JSON report masking; marked-CSV formula guard; strict date matching.
 
