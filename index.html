@@ -62,7 +62,7 @@ input[type=text],select{padding:5px;border:1px solid #cbd5d1;border-radius:6px;f
 let workbook=null, rows=[], rawRows=[], headers=[], lastErrors=[], fileName="", colOffset=0, rowOffset=0;
 const $=id=>document.getElementById(id);
 const drop=$("drop"), fileInput=$("file");
-drop.onclick=()=>fileInput.click();
+drop.onclick=()=>fileInput.click();drop.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();fileInput.click()}};
 drop.ondragover=e=>{e.preventDefault();drop.style.background="#dfeedd"};
 drop.ondragleave=()=>drop.style.background="";
 drop.ondrop=e=>{e.preventDefault();drop.style.background="";if(e.dataTransfer.files[0])loadFile(e.dataTransfer.files[0])};
@@ -114,7 +114,7 @@ function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&l
 function colName(i){let s="";i++;while(i>0){let m=(i-1)%26;s=String.fromCharCode(65+m)+s;i=(i-m-1)/26}return s}
 function guessType(name,samples){
   if(/score|grade|成绩|分数|^age$|年龄|amount|金额|quantity|数量|price|total/i.test(name))return"number";
-  if(/手机|电话|phone|tel/i.test(name))return"phone";
+  if(/手机|电话|phone|tel|mobile/i.test(name))return"phone";
   if(/Email|email|mail/i.test(name))return"email";
   if(/ID card|idcard/i.test(name))return"idcard";
   if(/Date|date|时间/i.test(name))return"date";
@@ -122,11 +122,12 @@ function guessType(name,samples){
   if(vals.length&&vals.every(v=>!isNaN(Number(v))))return"number";
   return"text";
 }
-let headerWarnings=[];
+let headerWarnings=[], templateIssues=[], targetIssues=[];
 function setup(){
-  const hr=Math.max(1,parseInt($("headerRow").value)||1);
-  rows=rawRows.slice(Math.max(0,hr-1-rowOffset));while(rows.length&&!rows[rows.length-1].some(c=>String(c).trim()!==""))rows.pop();
-  if(!rows.length){alert("No data in file");return}
+  const hr=Math.max(rowOffset+1,parseInt($("headerRow").value)||1);
+  $("headerRow").value=hr;
+  rows=rawRows.slice(hr-1-rowOffset);while(rows.length&&!rows[rows.length-1].some(c=>String(c).trim()!==""))rows.pop();
+  if(!rows.length||!rows[0].some(c=>String(c).trim()!=="")){alert("Header row "+hr+" is beyond the data");rows=[];headers=[];$("rulesCard").hidden=true;return}
   const width=Math.max(...rows.map(r=>r.length));
   const firstRow=[...rows[0]];while(firstRow.length<width)firstRow.push("");
   headers=firstRow.map((h,i)=>String(h).trim()||("Column "+(i+1)));
@@ -150,13 +151,15 @@ function setup(){
     <td class="muted">${esc(samples.find(s=>s!=="")||"")}</td>`;
     body.appendChild(tr);
   });
-  $("rulesCard").hidden=false;$("resultCard").hidden=true;
+  templateIssues=[];targetIssues=[];
+  $("targetInfo").textContent="Upload the target system's template file: we compare its columns with your data and report missing / extra / duplicate columns.";
+  $("rulesCard").hidden=false;$("resultCard").hidden=true;lastErrors=[];
   $("exportCsv").disabled=$("exportJson").disabled=$("exportMarked").disabled=true;
 }
 function typeOk(type,v){
   switch(type){
     case"number":return /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(v);
-    case"date":{const m=v.match(/^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})/);if(!m)return false;
+    case"date":{const m=v.match(/^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})(?:[ ](\d{1,2}):(\d{2})(?::(\d{2}))?)?$/);if(!m)return false;if(m[4]!==undefined&&(+m[4]>23||+m[5]>59||+(m[6]||0)>59))return false;
       const d=new Date(+m[1],+m[2]-1,+m[3]);return d.getFullYear()==+m[1]&&d.getMonth()==+m[2]-1&&d.getDate()==+m[3];}
     case"phone":return /^1[3-9]\d{9}$/.test(v);
     case"email":return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
@@ -172,7 +175,7 @@ $("check").onclick=()=>{
   const ruleRows=[...$("rules").querySelectorAll("tbody tr")];
   const rules=ruleRows.map(tr=>({req:tr.querySelector(".req").checked,uniq:tr.querySelector(".uniq").checked,
     type:tr.querySelector(".type").value,min:tr.querySelector(".min").value.trim(),max:tr.querySelector(".max").value.trim(),enums:tr.querySelector(".enum").value.split(/[,，]/).map(s=>s.trim()).filter(Boolean)}));
-  const hr=Math.max(1,parseInt($("headerRow").value)||1);lastErrors=[...headerWarnings];const seen=headers.map(()=>new Map());
+  const hr=Math.max(rowOffset+1,parseInt($("headerRow").value)||1);lastErrors=[...headerWarnings,...templateIssues,...targetIssues];const seen=headers.map(()=>new Map());
   for(let r=1;r<rows.length;r++){if(!rows[r].some(c=>String(c).trim()!==""))continue;
     headers.forEach((h,c)=>{
       const rawV=String(rows[r][c]??""),v=rawV.trim(),rule=rules[c],loc={row:r+hr,col:colName(c+colOffset)+" "+h,value:v};
@@ -203,20 +206,21 @@ function renderErrors(){
   const q=($("errFilter").value||"").toLowerCase();
   const list=lastErrors.filter(e=>!q||(e.col+" "+e.value+" "+e.issue).toLowerCase().includes(q));
   $("errShown").textContent="Showing "+Math.min(list.length,500)+" of "+list.length+" errors (click a row to locate it in the preview)";
-  $("errors").querySelector("tbody").innerHTML=list.slice(0,500).map(e=>`<tr data-row="${e.row}" style="cursor:pointer"><td>${e.row}</td><td>${esc(e.col)}</td><td>${esc(e.value)}</td><td class="err">${esc(e.issue)}</td></tr>`).join("")||"<tr><td colspan=4>No errors</td></tr>";
+  $("errors").querySelector("tbody").innerHTML=list.slice(0,500).map(e=>`<tr data-row="${e.row}" style="cursor:pointer"><td>${e.row}</td><td>${esc(e.col)}</td><td>${esc(e.value)}</td><td class="err">${esc(e.issue)}</td></tr>`).join("")||"<tr><td colspan=4>"+(lastErrors.length?"No errors match the filter":"No errors")+"</td></tr>";
   $("errors").querySelectorAll("tbody tr[data-row]").forEach(tr=>tr.onclick=()=>{
-    const hr=Math.max(1,parseInt($("headerRow").value)||1);
+    const hr=Math.max(rowOffset+1,parseInt($("headerRow").value)||1);
     const idx=+tr.dataset.row-hr;
     const prow=$("preview").querySelectorAll("tr")[idx];
     if(prow){prow.scrollIntoView({block:"center"});prow.style.outline="2px solid #b91c1c";
       setTimeout(()=>prow.style.outline="",1600);}
     else alert("Row "+tr.dataset.row+" is beyond the 100-row preview");});}
 $("errFilter").oninput=renderErrors;
-// stale report invalidation: any rule change disables exports
+function invalidateResults(){
+  $("exportCsv").disabled=$("exportJson").disabled=$("exportMarked").disabled=true;
+  if(!$("resultCard").hidden&&lastErrors.length>=0)
+    $("stats").innerHTML+=' <span class="bad">Changed — run check again before exporting.</span>';}
 document.addEventListener("change",e=>{
-  if(e.target.closest&&e.target.closest("#rules")){
-    $("exportCsv").disabled=$("exportJson").disabled=$("exportMarked").disabled=true;
-    if(!$("resultCard").hidden)$("stats").innerHTML+=' <span class="bad">Rules changed — run check again before exporting.</span>';}});
+  if(e.target.closest&&(e.target.closest("#rules")||e.target.id==="headerRow"))invalidateResults();});
 function download(name,content,type){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([content],{type}));a.download=name;a.click();URL.revokeObjectURL(a.href)}
 $("exportCsv").onclick=()=>{
   const safe=v=>{v=String(v);if(/^1[3-9]\d{9}$/.test(v))v=v.slice(0,3)+"****"+v.slice(-4);
@@ -225,7 +229,12 @@ $("exportCsv").onclick=()=>{
     const csv="\ufeffRow,Column,Value,Issue\n"+lastErrors.map(e=>[e.row,e.col,e.value,e.issue].map(safe).join(",")).join("\n");
   download("preflight-report.csv",csv,"text/csv;charset=utf-8");
 };
-$("exportJson").onclick=()=>download("preflight-report.json",JSON.stringify({file:fileName,totalRows:rows.length-1,errorCount:lastErrors.length,errors:lastErrors},null,2),"application/json");
+$("exportJson").onclick=()=>{const mask=v=>{v=String(v);
+      if(/^1[3-9]\d{9}$/.test(v))return v.slice(0,3)+"****"+v.slice(-4);
+      if(/^\d{17}[\dXx]$/.test(v))return v.slice(0,4)+"**********"+v.slice(-4);return v};
+    download("preflight-report.json",JSON.stringify({file:fileName,
+      totalRows:rows.slice(1).filter(r=>r.some(c=>String(c).trim()!=="")).length,
+      errorCount:lastErrors.length,errors:lastErrors.map(e=>({...e,value:mask(e.value)}))},null,2),"application/json")};
 
 function collectRules(){return [...$("rules").querySelectorAll("tbody tr")].map((tr,i)=>{
   const r={header:headers[i],required:tr.querySelector(".req").checked,unique:tr.querySelector(".uniq").checked,
@@ -240,7 +249,9 @@ function applyRules(list){const trs=[...$("rules").querySelectorAll("tbody tr")]
     tr.querySelector(".type").value=r.type||"text";tr.querySelector(".min").value=r.min??"";
     tr.querySelector(".max").value=r.max??"";
     tr.querySelector(".enum").value=Array.isArray(r.enum)?r.enum.join(","):(r.enum||"");});
-  alert(unmatched.length?("Template applied, but these required columns are MISSING from your file: "+unmatched.join(", "))
+  templateIssues=unmatched.map(h=>({row:1,col:h,value:"",issue:"Template column missing from your file: "+h}));
+  invalidateResults();
+  alert(unmatched.length?("Template applied, but these columns are MISSING from your file (will count as errors): "+unmatched.join(", "))
     :"Template applied (all columns matched)");}
 $("saveTpl").onclick=()=>{localStorage.setItem("excel-preflight-template",JSON.stringify(collectRules()));alert("Rules template saved in this browser")};
 $("loadTpl").onclick=()=>{const t=localStorage.getItem("excel-preflight-template");
@@ -250,8 +261,8 @@ $("importTpl").onchange=async e=>{const f=e.target.files[0];if(!f)return;
   try{applyRules(JSON.parse(await f.text()))}catch(err){alert("Template import failed: "+err.message)}};
 $("exportMarked").onclick=()=>{
   const byRow=new Map();lastErrors.forEach(e=>{if(!byRow.has(e.row))byRow.set(e.row,[]);byRow.get(e.row).push(e.col+"："+e.issue)});
-  const hr=Math.max(1,parseInt($("headerRow").value)||1);
-  const q=v=>'"'+String(v??"").replace(/"/g,'""')+'"';
+  const hr=Math.max(rowOffset+1,parseInt($("headerRow").value)||1);
+  const q=v=>{v=String(v??"");return '"'+(/^[=+\-@\t\r]/.test(v)?"'"+v:v).replace(/"/g,'""')+'"'};
   const lines=[[...headers,"Preflight issues"].map(q).join(",")];
   rows.slice(1).forEach((r,ri)=>{lines.push([...headers.map((h,c)=>r[c]??""),(byRow.get(ri+1+hr)||[]).join("；")].map(q).join(","))});
   download("data-with-error-marks.csv","\ufeff"+lines.join("\n"),"text/csv;charset=utf-8");};
@@ -259,7 +270,7 @@ $("exportMarked").onclick=()=>{
 const INDUSTRY={
  edu:[{header:"Student ID",required:true,unique:true,type:"text"},{header:"Name",required:true,type:"text"},{header:"Class",required:true,type:"text"},{header:"Score",type:"number",min:0,max:100},{header:"Gender",enum:["Male","Female"]}],
  shop:[{header:"Order ID",required:true,unique:true,type:"text"},{header:"Product",required:true,type:"text"},{header:"Quantity",required:true,type:"number",min:1},{header:"Amount",required:true,type:"number",min:0},{header:"Mobile",type:"phone"},{header:"Order Date",type:"date"}],
- crm:[{header:"客户名称",required:true,type:"text"},{header:"Mobile",required:true,unique:true,type:"phone"},{header:"Email",type:"email"},{header:"ID card号",type:"idcard"}]};
+ crm:[{header:"Customer",required:true,type:"text"},{header:"Mobile",required:true,unique:true,type:"phone"},{header:"Email",type:"email"},{header:"ID Card",type:"idcard"}]};
 document.querySelectorAll(".industryTpl").forEach(b=>b.onclick=()=>{
   const list=INDUSTRY[b.dataset.tpl].map(r=>({...r,req:r.required,uniq:r.unique,
     enum:Array.isArray(r.enum)?r.enum.join(","):(r.enum||"")}));
@@ -280,6 +291,9 @@ $("targetTpl").onchange=async e=>{const f=e.target.files[0];if(!f)return;
     const extra=headers.filter(h=>!tNorm.has(norm(h)));
     const dup=tHead.filter((h,i)=>tHead.indexOf(h)!==i);
     const orderOk=matched.every((h,i)=>norm(headers[i]||"")===norm(h));
+    targetIssues=[...missing.map(h=>({row:1,col:h,value:"",issue:"Target template column missing: "+h})),
+      ...[...new Set(dup)].map(h=>({row:1,col:h,value:"",issue:"Duplicate column in target template: "+h}))];
+    invalidateResults();
     $("targetInfo").innerHTML=
       "<b>Template match:</b> "+matched.length+"/"+tHead.length+" columns matched"+
       (missing.length?"<br><span class='bad'>Missing in your data: "+esc(missing.join(", "))+"</span>":"")+
