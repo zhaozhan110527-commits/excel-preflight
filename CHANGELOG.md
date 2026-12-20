@@ -1,5 +1,8 @@
 # Changelog
 
+## v0.2.15
+- Apply-header and run-check use the same strict header parsing; illegal values like 2abc/2.5 are rejected instead of truncated.
+
 ## v0.2.14
 - Strict header-row parsing: invalid pending header values (0, empty, decimals, text) also block template application.
 
