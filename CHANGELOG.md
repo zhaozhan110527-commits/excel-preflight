@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.2.19
+- Manual rule text edits (min/max/allowed values) register their operation order on the `input` event, so a value typed but not yet blurred is no longer overwritten by a slow template import finishing afterwards.
+- Per-column operation order is stored in a `Map`, so columns named `__proto__`, `constructor`, `prototype` or `toString` keep correct rule priority.
+- Regression tests added for unfocused edits, special column names, and slow-JSON races against saved/industry templates; README now documents the rule-priority semantics.
+
 ## v0.2.18
 - Rule-template operations are ordered by user initiation, not file-read completion: a slow JSON import finishing after a newer import, saved-template load, industry template or manual edit can no longer overwrite the newer rule for the same column, while columns the newer operation did not cover still merge (partial-merge semantics preserved). Industry replacement acts as a barrier for earlier pending imports.
 - Expanded web regression tests: JSON async ordering (unique/max/manual-edit/invalid/file-switch), real Education to CRM switch, strict pending-header matrix across entry points, save/load round-trip, target-template continuous-upload order.

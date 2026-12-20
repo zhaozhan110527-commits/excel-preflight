@@ -88,7 +88,7 @@ function loadPage(xlsxStub) {
       getElementById: (id) => (byId[id] ??= new El(id === "sheet" ? "select" : "div")),
       createElement: (tag) => new El(tag),
       querySelectorAll: (sel) => (sel === ".industryTpl" ? industry : []),
-      addEventListener: (type, fn) => { if (type === "change") sandbox._changeHandler = fn; },
+      addEventListener: (type, fn) => { sandbox["_" + type + "Handler"] = fn; },
     },
     URL: { createObjectURL: () => "blob:x", revokeObjectURL: () => {} },
     Blob,
@@ -101,7 +101,8 @@ function loadPage(xlsxStub) {
   const run = (code) => vm.runInContext(code, ctx);
   run('$("headerRow").value="1"');
   return { ctx, run, byId, alerts, industry,
-           dispatchChange: (target) => sandbox._changeHandler({ target }) };
+           dispatchChange: (target) => sandbox._changeHandler({ target }),
+           dispatchInput: (target) => sandbox._inputHandler({ target }) };
 }
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
@@ -370,6 +371,102 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
   release();
   await slowTarget;
   assert.deepStrictEqual([...run("lastTargetHead")], ["Code", "Name"]);
+}
+
+// 10) Unfocused manual text edits, special column names, and slow-JSON
+//     cross races with saved/industry templates.
+{
+  const delayedImport = (page, text) => {
+    let release;
+    const pending = page.byId.importTpl.onchange({
+      target: { files: [{ name: "r.json", text: () => new Promise((r) => { release = () => r(text); }) }], value: "x" },
+    });
+    return { pending, release: async () => { await tick(); release(); await pending; } };
+  };
+  const fastImport = (page, text) =>
+    page.byId.importTpl.onchange({ target: { files: [{ name: "r.json", text: async () => text }], value: "x" } });
+  const typeIn = (page, rowIdx, cls, value) => {
+    const trs = page.byId.rules.querySelector("tbody").children;
+    const input = trs[rowIdx].querySelector(cls);
+    input.value = value; input.type = "text";
+    page.dispatchInput({ type: "text",
+      closest: (sel) => (sel === "#rules" ? {} : sel === "tr" ? trs[rowIdx] : null) });
+  };
+
+  // slow max=90, user types 40 without blurring -> 40 kept, 45 reported,
+  // uncovered Note rule still merges
+  {
+    const page = loadPage();
+    page.run(`rawRows=[["Amount","Note"],["45","x"]];rows=rawRows;setup();`);
+    const slow = delayedImport(page, JSON.stringify([
+      { header: "Amount", type: "number", max: 90 },
+      { header: "Note", required: true, type: "text" }]));
+    await tick();
+    typeIn(page, 0, ".max", "40");
+    await slow.release();
+    const trs = page.byId.rules.querySelector("tbody").children;
+    assert.strictEqual(trs[0].querySelector(".max").value, "40");
+    page.run(`$("check").onclick()`);
+    assert.ok(page.run("lastErrors.length") >= 1, "45 above max 40 must be reported");
+    const rules = JSON.parse(page.run("JSON.stringify(collectRules())"));
+    assert.strictEqual(rules.find((r) => r.header === "Note").required, true);
+  }
+  // slow min / enum, typed without blur
+  {
+    const page = loadPage();
+    page.run(`rawRows=[["Score","Gender"],["5","Unknown"]];rows=rawRows;setup();`);
+    const slow = delayedImport(page, JSON.stringify([
+      { header: "Score", type: "number", min: 0 },
+      { header: "Gender", enum: ["Male", "Female", "Unknown"] }]));
+    await tick();
+    typeIn(page, 0, ".min", "10");
+    typeIn(page, 1, ".enum", "Male,Female");
+    await slow.release();
+    page.run(`$("check").onclick()`);
+    assert.strictEqual(page.run("lastErrors.length"), 2);
+  }
+  // special column names keep per-column priority
+  for (const name of ["__proto__", "constructor", "prototype", "toString"]) {
+    const page = loadPage();
+    page.run(`rawRows=[[${JSON.stringify(name)},"Note"],["1","a"],["1","b"]];rows=rawRows;setup();`);
+    const slow = delayedImport(page, JSON.stringify([{ header: name, unique: false, type: "text" }]));
+    await fastImport(page, JSON.stringify([{ header: name, unique: true, type: "text" }]));
+    await slow.release();
+    const rules = JSON.parse(page.run("JSON.stringify(collectRules())"));
+    assert.strictEqual(rules.find((r) => r.header === name).unique, true, name);
+    page.run(`$("check").onclick()`);
+    assert.ok(page.run("lastErrors.length") >= 1, name + " duplicate reported");
+  }
+  // slow JSON vs saved template / industry template (latest operation wins)
+  {
+    const page = loadPage();
+    page.run(`rawRows=[["Code","Missing"],["1","x"],["1","y"]];rows=rawRows;setup();`);
+    page.run(`localStorage.setItem("excel-preflight-template",
+      JSON.stringify([{header:"Code",unique:true,type:"text"}]))`);
+    const slow = delayedImport(page, JSON.stringify([
+      { header: "Code", unique: false, type: "text" },
+      { header: "Lost", required: true, type: "text" }]));
+    await tick();
+    page.byId.loadTpl.onclick();
+    await slow.release();
+    const rules = JSON.parse(page.run("JSON.stringify(collectRules())"));
+    assert.strictEqual(rules.find((r) => r.header === "Code").unique, true);
+    assert.ok(page.run("templateIssues.length") >= 1, "uncovered Lost still merges");
+  }
+  {
+    const page = loadPage();
+    page.run(`rawRows=[["Customer","Mobile","Email","ID Card","Code"],
+      ["Alice","13800138000","a@x.com","","1"]];rows=rawRows;setup();`);
+    const slow = delayedImport(page, JSON.stringify([
+      { header: "Code", unique: true, type: "text" },
+      { header: "Lost", required: true, type: "text" }]));
+    await tick();
+    page.industry[2].onclick(); // CRM replaces; pending JSON must not resurrect
+    await slow.release();
+    assert.deepStrictEqual(
+      JSON.parse(page.run("JSON.stringify(lastTemplateRules.map(r=>r.header))")),
+      ["Customer", "Mobile", "Email", "ID Card"]);
+  }
 }
 
 console.log("web_regressions: all passed");

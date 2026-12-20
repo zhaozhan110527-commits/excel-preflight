@@ -17,7 +17,7 @@ input[type=text],select{padding:5px;border:1px solid #cbd5d1;border-radius:6px;f
 .muted{color:#64748b;font-size:13px}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 @media(max-width:640px){main{padding:0 8px 32px}.card{padding:12px}header{padding:16px}table{font-size:12px}button{padding:8px 12px}}
 </style></head><body>
-<header><h1>Excel Preflight <span style="font-size:12px;opacity:.8">v0.2.18</span></h1><p>Check before you import: required / type / uniqueness / allowed values, located by row and column. Runs locally; files never leave your computer.</p></header>
+<header><h1>Excel Preflight <span style="font-size:12px;opacity:.8">v0.2.19</span></h1><p>Check before you import: required / type / uniqueness / allowed values, located by row and column. Runs locally; files never leave your computer.</p></header>
 <main>
 <div class="card">
 <div class="drop" id="drop" role="button" tabindex="0" aria-label="Upload Excel or CSV file">Click or drop an Excel / CSV file here<input type="file" id="file" accept=".xlsx,.xls,.csv" hidden></div>
@@ -61,7 +61,7 @@ input[type=text],select{padding:5px;border:1px solid #cbd5d1;border-radius:6px;f
 <script>
 let workbook=null, rows=[], rawRows=[], headers=[], lastErrors=[], fileName="", colOffset=0, rowOffset=0;
 let dataContextSeq=0, targetUploadSeq=0, fileLoadSeq=0;
-let ruleOpSeq=0, templateBarrierSeq=0; const colOpSeq={};
+let ruleOpSeq=0, templateBarrierSeq=0; const colOpSeq=new Map();
 const $=id=>document.getElementById(id);
 const drop=$("drop"), fileInput=$("file");
 drop.onclick=()=>fileInput.click();drop.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();fileInput.click()}};
@@ -259,11 +259,17 @@ function invalidateResults(){
   $("exportCsv").disabled=$("exportJson").disabled=$("exportMarked").disabled=true;
   if(!$("resultCard").hidden&&lastErrors.length>=0)
     $("stats").innerHTML+=' <span class="bad">Changed — run check again before exporting.</span>';}
+document.addEventListener("input",e=>{
+  if(e.target.closest&&e.target.closest("#rules")&&e.target.type==="text"){
+    const tr=e.target.closest("tr");
+    const idx=tr?[...$("rules").querySelectorAll("tbody tr")].indexOf(tr):-1;
+    if(idx>=0&&headers[idx])colOpSeq.set(headers[idx],++ruleOpSeq);
+    invalidateResults();}});
 document.addEventListener("change",e=>{
   if(e.target.closest&&e.target.closest("#rules")){
     const tr=e.target.closest("tr");
     const idx=tr?[...$("rules").querySelectorAll("tbody tr")].indexOf(tr):-1;
-    if(idx>=0&&headers[idx])colOpSeq[headers[idx]]=++ruleOpSeq;
+    if(idx>=0&&headers[idx])colOpSeq.set(headers[idx],++ruleOpSeq);
     manualOverrides[appliedHeaderRow]=collectRules();invalidateResults();}
   else if(e.target.id==="headerRow")invalidateResults();});
 function download(name,content,type){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([content],{type}));a.download=name;a.click();URL.revokeObjectURL(a.href)}
@@ -315,10 +321,10 @@ function applyRules(list,silent,opSeq){
   let superseded=[];
   if(opSeq!==undefined){
     if(opSeq<templateBarrierSeq){alert("Template discarded: a newer template operation replaced it while it was being read");return}
-    superseded=list.filter(r=>(colOpSeq[r.header]||0)>opSeq).map(r=>r.header);
-    if(superseded.length)list=list.filter(r=>(colOpSeq[r.header]||0)<=opSeq);
+    superseded=list.filter(r=>(colOpSeq.get(r.header)||0)>opSeq).map(r=>r.header);
+    if(superseded.length)list=list.filter(r=>(colOpSeq.get(r.header)||0)<=opSeq);
     if(!list.length){alert("Template discarded: newer rule operations already cover "+superseded.join(", "));return}
-    list.forEach(r=>{colOpSeq[r.header]=opSeq});
+    list.forEach(r=>{colOpSeq.set(r.header,opSeq)});
     if(silent==="replace")templateBarrierSeq=opSeq;
   }
   if(silent==="replace"){lastTemplateRules=[];manualOverrides={};

@@ -74,6 +74,8 @@ All checks run locally: the web version never uploads your file, and the CLI has
 ## ⚠️ Notes
 
 - Auto-guessed rules are a starting point; adjust the template to your target system's real rules before a production import.
+- Rule priority in the web version: JSON templates merge per column, industry templates replace all template rules, and for the same column the latest user operation wins (including a manual edit still being typed) — a slow template file finishing late never overwrites a newer rule. Switching file/sheet or applying a different header row discards template uploads still being read; editing the header-row box and restoring the applied value before a read finishes leaves that upload valid.
+- Tests: `node tests/web_regressions.mjs` (web, no dependencies) and the Python tests in `tests/test_preflight.py`.
 - The CLI supports `.xlsx` / `.csv`; save legacy `.xls` as `.xlsx` or use the web version.
 
 ## 📄 License
