@@ -1,0 +1,25 @@
+name: CI
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.9", "3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Run tests
+        run: |
+          python -c "
+          import sys; sys.path.insert(0,'tests'); import test_preflight as t
+          for n in sorted(dir(t)):
+              if n.startswith('test_'):
+                  getattr(t,n)(); print(n,'OK')"
+      - name: Demo smoke test
+        run: |
+          python scripts/excel_preflight.py examples/demo.csv --rules examples/rules.json || test $? -eq 1
+      - name: Web regression tests
+        run: node tests/web_regressions.mjs
