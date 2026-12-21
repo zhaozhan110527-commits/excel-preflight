@@ -4,8 +4,9 @@ jobs:
   test:
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
-        python-version: ["3.9", "3.11", "3.12"]
+        python-version: ["3.11", "3.12", "3.13"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -16,8 +17,8 @@ jobs:
           python -c "
           import sys; sys.path.insert(0,'tests'); import test_preflight as t
           for n in sorted(dir(t)):
-              if n.startswith('test_'):
-                  getattr(t,n)(); print(n,'OK')"
+            if n.startswith('test_'):
+              getattr(t,n)(); print(n,'OK')"
       - name: Demo smoke test
         run: |
           python scripts/excel_preflight.py examples/demo.csv --rules examples/rules.json || test $? -eq 1
